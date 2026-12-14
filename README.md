@@ -1,0 +1,86 @@
+# SHTF OS  (v0.1 MVP)
+
+Copyright 2026 Scot D Forshaw. Licensed under the Apache License 2.0 (see `LICENSE` and `NOTICE`).
+
+A browser-hosted "OS" in ONE html file: boot verifier, desktop, encrypted append-only vault,
+and minimal first-party apps (Vault, Text, Writer, Mail, Clock, Authenticator, System).
+No third-party code. ~115 KB.
+
+## Use
+Open `dist/shtf-os.html` in Chrome / Edge (best) or Firefox / Safari. Compare the fingerprint on the
+boot screen with the one you recorded (`dist/shtf-os.sha256`), click Boot.
+Create a vault (passphrase, min 10 chars), drag files in, **Save** (downloads / writes `*.shtfvault`).
+Next time: open the OS file, drag the `.shtfvault` onto it, enter the passphrase.
+Keep copies of BOTH files on separate offline media. The OS file never changes; the vault grows.
+
+## Build
+    node build.mjs            # release  -> dist/shtf-os.html (+ .sha256)
+    node build.mjs --test     # adds test hooks -> dist/shtf-os.test.html (never ship)
+First run generates `keys/signing.pem` (Ed25519). KEEP IT PRIVATE and back it up; delete it from any
+copy of this folder you share. Your own key => your own publisher fingerprint.
+Edit `config.json` for the module list and time sources (these also feed the CSP).
+
+## Tests (need Chrome + python playwright)
+    python3 test/t2_core.py   # crypto, vault tamper cases, TOTP RFC vectors, MIME, docx, sanitiser
+    python3 test/t3_ui.py     # end-to-end UI incl. drag-drop, save/reopen
+    python3 test/t4_tamper.py # modified bundles must refuse to boot
+
+## Vault format (SHTFVLT1)
+header JSON (PBKDF2-SHA256 600k, salt, check) then append-only records, each AES-256-GCM with
+AAD = seq|prev-hash; prev = SHA-256 of the previous record. Edits/deletes are new records (full history).
+Write the "head" fingerprint down occasionally: it is the only way to notice rollback to an older copy,
+or removal of the newest records.
+
+## Known limits (MVP)
+- A compromised host (keylogger, malicious extension, firmware) defeats any browser app.
+- The boot verifier is inside the file it verifies; the out-of-band fingerprint is the real anchor.
+- KDF is PBKDF2 (built into browsers). Argon2id would need a vendored WASM module (v2).
+- Mail cannot send (browsers have no SMTP). Reads .eml/.mbox, composes drafts, hands off via mailto/.eml.
+- Network time uses HTTPS time APIs (no NTP in browsers); endpoints are untested from this build env.
+- Lock drops keys/names, but already-open editor windows keep their text until closed.
+- Direct drag-OUT to the desktop works in Chromium only (Download button elsewhere).
+- Writer is basic (no tables/images/links). Docx lists are text-prefixed, not Word numbering.
+
+
+## v0.2 additions
+
+- **Desktop**: procedural nature wallpapers (Highlands, Coast, Pine forest; night/day variants), floating dock with running indicators, Ctrl/Cmd+K launcher (apps, vault files, actions), quick settings, dark/light/auto theme. Settings persist inside the active vault (`System/settings.json`), never in browser storage.
+- **Mount any vault**: several vaults can be mounted at once; each window is bound to the vault it opened from. Copy files between vaults; "Compact" writes a new vault holding only the newest versions.
+- **Hex editor**: virtualised, hex/ASCII editing, insert/delete, undo/redo, find, go-to, data inspector. Saves as a new vault version.
+- **Terminal**: VT100/xterm-subset emulator with a local recovery shell (works on the vault), WebSocket (raw or ttyd) and Web Serial (Chrome/Edge).
+  - SSH is not possible from a browser alone. Run a gateway you control, e.g. `ttyd -p 7681 ssh user@host`, then connect over WebSocket.
+  - `shtf-os.html` allows ws:// to localhost only. `shtf-os-net.html` allows ws:/wss: to any host (a weaker CSP; it has its own fingerprint).
+- The CSP is now part of the signed manifest and verified at boot.
+
+Build: `node build.mjs` (standard), `node build.mjs --net` (network variant), `node build.mjs --test` (test hooks).
+Tests: `test/t1..t7` (Playwright + Chrome). t7 needs a local ws server (see test/ws-server.js).
+
+
+## v0.3 additions
+- **Auto-save**: vaults already bound to a file on disk (Chrome/Edge) are written back every few seconds after changes. It never downloads and never prompts; if permission lapses it simply leaves the vault marked unsaved (•). Toggle in quick settings.
+- **Recovery key**: Vault app -> "Recovery key…". Re-enter the passphrase, then print a single key (SHTF-RK1-…) or split it into Shamir shares (any 2 of 3, or any 3 of 5, SHTF-SH1-…). Unlock dialog -> "Use recovery key…". The key is the vault key itself: it opens the vault without the passphrase, so keep it on paper, never in the vault.
+- **Export all**: writes every file, decrypted, to a chosen folder (Chrome/Edge) or a zip (other browsers).
+
+
+## v0.4 additions
+- **Change keys wizard** (Vault app -> "Change keys…", or Ctrl/Cmd+K): verifies the current passphrase, takes a new one, writes a NEW vault with a new salt and key (full history or newest versions only), checks every file against the original, then offers a new recovery key. The old vault is left untouched; delete it and its copies yourself.
+- **Images** (png/jpg/gif/webp/bmp/svg/ico/avif): zoom, pan, rotate, next/previous. **Player** (mp3/wav/ogg/m4a/flac/opus): playlist, speed, spectrum.
+- **Text app** now edits HTML/CSS/SVG with a live preview in a script-less sandbox (no network, no scripts; images only as data: URIs). Tab key, wrap toggle.
+- **BASIC**: line-numbered interpreter (PRINT/INPUT/IF-THEN-ELSE/FOR/GOSUB/DATA/arrays/string functions, LOC$()). Sandboxed: it can only compute and print. Stop always works.
+- **Locator**: Maidenhead <-> lat/lon, distance & bearing, UK OS grid, position from browser location, serial NMEA GPS (Web Serial) or NMEA over WebSocket; "Set clock from GPS"; "Log position" appends to Logs/positions.csv in the vault.
+
+## v0.5 additions
+- **Weather** app: Open-Meteo by default (free, no key). Search by city, airport code (IATA/ICAO, built-in table, works offline), lat,lon or Maidenhead locator; or use browser location or the Locator's latest position. Forecast and place-search hosts are settings but only hosts present in the signed Content-Security-Policy work; add more at build time with `--weather-host=HOST --geo-host=HOST`. Only coordinates rounded to about 1 km are sent, and only when you press Get weather.
+- Credits and copyright in the boot screen, About (System app), signed manifest, page metadata and every source file.
+
+## License
+Apache License 2.0. See `LICENSE` and `NOTICE`. Forks must keep the copyright and `NOTICE` attribution. The names "SHTF OS" and "Toridion" and the publisher signing key are not licensed: official releases are the ones signed with the author's published key and matching the published fingerprints.
+
+## Building and verifying
+```
+node build.mjs            # standard build  -> dist/shtf-os.html
+node build.mjs --net      # network build   -> dist/shtf-os-net.html
+```
+The first build creates `keys/signing.pem` (Ed25519). Keep it private and backed up; it is git-ignored. `dist/shtf-os.sha256` lists the file hashes, bundle fingerprints and publisher key to publish with a release. Forks sign with their own key and have their own fingerprints.
+
+Weather: the default provider is Open-Meteo (free for non-commercial use, CC BY 4.0 data). Use `--weather-host=HOST --geo-host=HOST` at build time for a different provider.

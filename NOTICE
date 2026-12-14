@@ -1,0 +1,17 @@
+SHTF OS
+Copyright 2026 Scot D Forshaw
+
+This product includes software developed by Scot D Forshaw.
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The names "SHTF OS" and "Toridion" and the publisher signing key are not licensed
+under the Apache License. Only releases signed with the author's published key
+and matching the published fingerprints are official releases.
+
+Optional network services used by the bundle:
+- Weather data by Open-Meteo.com (https://open-meteo.com), licensed CC BY 4.0.
+  The free Open-Meteo API is for non-commercial use only; commercial use needs an
+  Open-Meteo subscription or a different weather host (build with --weather-host / --geo-host).
+- Network time is read from public time APIs listed in config.json.
+
+The bundle itself contains no third-party code.

@@ -1,0 +1,144 @@
+// SHTF OS — © 2026 Scot D Forshaw. SPDX-License-Identifier: Apache-2.0
+'use strict';
+// Vault app: mount several vaults, create/open/unlock/save, list, add, open, hex, download,
+// history, copy between vaults, rename, delete, compact copy, drag-out.
+(() => {
+  const K = SHTF, { h } = K, F = K.vaultFlows;
+
+  K.registerApp({
+    id: 'files', name: 'Vault', icon: 'vault', single: true, desc: 'Encrypted file vault',
+    open() {
+      const win = K.openWindow({ title: 'Vault', icon: 'vault', appId: 'files', w: 800, h: 500, minW: 560, minH: 300 });
+      const cur = () => K.mount.active();
+      let sel = null;
+      const blobs = new Map();
+      const list = h('div', { class: 'scroll' }), status = h('div', { class: 'statusbar' }), bar = h('div', { class: 'toolbar' });
+      win.body.append(bar, list, status);
+      const dropHint = h('div', { class: 'mut', style: { fontSize: '12px' } }, 'Drag files or folders anywhere onto this window to encrypt them into the vault. Drag a row out to your desktop (Chrome/Edge) or use Download.');
+
+      const revoke = () => { blobs.forEach(b => URL.revokeObjectURL(b.url)); blobs.clear(); };
+      win.cleanup(revoke);
+      const prepare = async name => {
+        const v = cur(), key = v.id + '|' + name;
+        if (blobs.has(key)) return blobs.get(key);
+        const f = await v.get(name);
+        if (blobs.has(key)) return blobs.get(key);
+        const b = { url: URL.createObjectURL(new Blob([f.bytes], { type: f.meta.mime })), mime: f.meta.mime }; blobs.set(key, b); return b;
+      };
+      const btn = (label, icon, fn, o = {}) => h('button', { class: 'btn' + (o.pri ? ' pri' : '') + (o.dng ? ' dng' : ''), onclick: fn, disabled: !!o.off, title: o.title || label }, K.icon(icon, 15), label);
+
+      async function save(v) { const r = await v.save(); if (r === 'file') K.ui.toast('Vault saved', 'ok'); else if (r === 'download') K.ui.toast('Vault downloaded — keep that file safe', 'ok'); }
+
+      async function showHistory(v, name) {
+        const rows = v.history(name).reverse(), api = {};
+        const tbl = h('table', { class: 'tbl' }, h('thead', null, h('tr', null, ['When', 'Action', 'Size', ''].map(t => h('th', null, t)))),
+          h('tbody', null, rows.map(r => h('tr', null, h('td', null, K.fmtDate(r.mtime)), h('td', null, r.op === 'put' ? 'saved' : 'deleted'), h('td', null, r.op === 'put' ? K.fmtSize(r.size) : ''),
+            h('td', null, r.op === 'put' ? [
+              h('button', { class: 'btn sm', onclick: async () => { const f = await v.get(name, r.seq); K.download(K.base(name), f.bytes, f.meta.mime); } }, 'Download'), ' ',
+              h('button', { class: 'btn sm', onclick: async () => { const f = await v.get(name, r.seq); await v.put(name, f.bytes, f.meta.mime); api.close(); K.ui.toast('Restored as newest version', 'ok'); } }, 'Restore')] : '')))));
+        await K.ui.modal({ title: 'History — ' + name, width: 560, content: h('div', { style: { maxHeight: '50vh', overflow: 'auto' } }, tbl), api });
+      }
+      async function verify(v) {
+        const t = Date.now(); K.ui.toast('Verifying every record…');
+        const r = await v.verify();
+        K.ui.modal({ title: r.ok ? 'Vault verified ✓' : 'Vault problems found', content: h('div', null,
+          h('div', null, `${r.records} records, every ciphertext authenticated (${((Date.now() - t) / 1000).toFixed(1)}s).`),
+          r.errors.length ? h('pre', { class: 'bad' }, r.errors.join('\n')) : null,
+          h('div', { class: 'mut', style: { marginTop: '8px' } }, 'Head fingerprint — write this down to detect rollback to an older copy:'),
+          h('div', { class: 'mono warn', style: { wordBreak: 'break-all' } }, K.grp(r.head.slice(0, 32)))) });
+      }
+      async function compact(v) {
+        const before = v.toBlob().size, r = await v.compact();
+        const ok = await K.ui.confirm(`Create a compact copy of “${v.label()}”?\n\nKeeps only the newest version of each file: ${r.dropped} older record(s) dropped, ${K.fmtSize(before)} → ${K.fmtSize(r.blob.size)}. Same passphrase. The original stays untouched and keeps its full history. The copy has a NEW head fingerprint (${K.grp(r.head.slice(0, 16))}…).`, { title: 'Compact copy', ok: 'Download copy' });
+        if (ok) K.download(v.label() + '-compact.shtfvault', r.blob);
+      }
+      async function copyTo(v, name) {
+        const others = K.vaults.filter(x => x !== v && x.state === 'open');
+        if (!others.length) return K.ui.toast('Mount and unlock a second vault first (Open…)', 'warn');
+        const dst = await K.ui.pick(`Copy “${K.base(name)}” to…`, others.map(x => ({ label: K.mount.label(x), sub: x.name, value: x })));
+        if (!dst) return;
+        const n = await F.copyBetween(v, dst, [name]);
+        K.ui.toast(n ? `Copied to “${K.mount.label(dst)}”` : 'Already identical there', n ? 'ok' : '');
+      }
+
+      async function exportAll(v) {
+        const files = v.list(); if (!files.length) return K.ui.toast('Nothing to export', 'warn');
+        const total = files.reduce((a, f) => a + f.size, 0);
+        if (!(await K.ui.confirm(`This writes ${files.length} file(s) (${K.fmtSize(total)}) OUT of the vault, UNENCRYPTED, to a place you choose. Only do this on a machine you trust.`, { title: 'Export all files', ok: 'Export', danger: true }))) return;
+        try {
+          if (window.showDirectoryPicker) {
+            const dir = await window.showDirectoryPicker({ mode: 'readwrite' }); let n = 0;
+            for (const f of files) {
+              const parts = f.name.split('/'); let d = dir;
+              for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p, { create: true });
+              const w = await (await d.getFileHandle(parts[parts.length - 1], { create: true })).createWritable();
+              await w.write((await v.get(f.name)).bytes); await w.close(); n++;
+            }
+            return K.ui.toast(`Exported ${n} file(s) to “${dir.name}”`, 'ok');
+          }
+          if (total > 300e6) return K.ui.alert('Too large to zip in memory here. Export files individually, or use Chrome/Edge to write to a folder.');
+          const items = []; for (const f of files) items.push({ name: f.name, data: (await v.get(f.name)).bytes });
+          K.download(v.label() + '-export.zip', K.lib.zip(items, 'application/zip'));
+          K.ui.toast('Zip downloaded', 'ok');
+        } catch (e) { if (!(e && e.name === 'AbortError')) K.ui.toast('Export failed: ' + e.message, 'bad'); }
+      }
+      function render() {
+        K.clear(bar); K.clear(list); K.clear(status);
+        const v = cur(), open = v.state === 'open';
+        const vsel = K.vaults.length ? h('select', { class: 'inp', style: { width: 'auto', padding: '4px 8px' }, title: 'Mounted vaults', onchange: e => { sel = null; K.mount.setActive(K.vaults[+e.target.value]); } },
+          K.vaults.map((x, i) => h('option', { value: i, selected: x === v }, (x.state === 'open' ? '🔓 ' : '🔒 ') + K.mount.label(x) + (x.dirty ? ' •' : '')))) : null;
+        bar.append(...(vsel ? [vsel] : []), btn('New', 'plus', () => F.createFlow()), btn('Mount…', 'open', () => F.openPickFlow(), { title: 'Open a vault file and mount it alongside the others' }),
+          btn('Unmount', 'eject', () => K.mount.unmount(v), { off: !K.vaults.length }), h('span', { class: 'sep' }),
+          btn('Add files…', 'upload', async () => { const f = await F.pickFiles(); if (f.length) F.ingest(f, v); }, { off: !open }),
+          btn('Save', 'save', () => save(v), { pri: v.dirty, off: v.state === 'none' }),
+          btn('Verify', 'check', () => verify(v), { off: !open }), btn('Export all…', 'download', () => exportAll(v), { off: !open, title: 'Write every file out, decrypted, to a folder (or a zip)' }), btn('Recovery key…', 'key', () => F.recoveryCreate(v), { off: !open, title: 'Create a recovery key or Shamir shares' }), btn('Change keys…', 'rotate', () => F.rekeyFlow(v), { off: !open, title: 'Change passphrase and encryption key (writes a new vault)' }), btn('Compact', 'layers', () => compact(v), { off: !open, title: 'Download a compact copy (newest versions only)' }),
+          h('span', { class: 'sp' }), btn('Lock', 'lock', () => v.lock(), { off: !open }));
+        if (v.state === 'none') {
+          list.append(h('div', { class: 'center' }, K.icon('vault', 54), h('h3', null, 'No vault mounted'),
+            h('div', null, 'A vault is one encrypted, tamper-evident file. Mount as many as you like; keep copies anywhere — they are useless without the passphrase.'),
+            h('div', { class: 'row' }, btn('Create new vault', 'plus', () => F.createFlow(), { pri: true }), btn('Open vault file…', 'open', () => F.openPickFlow())), dropHint));
+          return;
+        }
+        if (v.state === 'locked') {
+          list.append(h('div', { class: 'center' }, K.icon('lock', 54), h('h3', null, K.mount.label(v) + ' is locked'),
+            h('div', null, 'Enter the passphrase to decrypt file names and contents.'), btn('Unlock', 'unlock', () => F.unlockLoop(v), { pri: true })));
+          status.append(h('span', null, `${v.recs.length} records`));
+          return;
+        }
+        const files = v.list();
+        if (sel && !files.some(f => f.name === sel)) sel = null;
+        const act = (label, icon, fn, o = {}) => btn(label, icon, fn, { off: !sel, ...o });
+        const rowBar = h('div', { class: 'toolbar', style: { borderTop: '0' } },
+          act('Open', 'open', () => K.openFile(sel, v)), act('Hex', 'hex', () => K.launch('hex', { name: sel, vault: v })),
+          act('Download', 'download', async () => { const f = await v.get(sel); K.download(K.base(sel), f.bytes, f.meta.mime); }),
+          act('History', 'history', () => showHistory(v, sel)), act('Copy to…', 'copy', () => copyTo(v, sel)),
+          act('Rename', 'text', async () => { const n = await K.ui.prompt('Rename', 'New name (use / for folders)', sel); if (n && n !== sel) await v.rename(sel, n); }),
+          act('Delete', 'trash', async () => { if (await K.ui.confirm(`Delete “${sel}”? Older versions stay in the vault history.`, { ok: 'Delete', danger: true })) await v.del(sel); }, { dng: true }));
+        const tbody = h('tbody');
+        files.forEach(f => {
+          const tr = h('tr', { class: f.name === sel ? 'sel' : '', draggable: true, title: 'Double-click to open · drag out to save a decrypted copy' },
+            h('td', null, f.name), h('td', null, K.fmtSize(f.size)), h('td', null, K.fmtDate(f.mtime)), h('td', null, f.versions > 1 ? f.versions + ' versions' : ''));
+          tr.addEventListener('click', () => { sel = f.name; render(); if (f.size < 64e6) prepare(f.name).catch(() => {}); });
+          tr.addEventListener('dblclick', () => K.openFile(f.name, v));
+          tr.addEventListener('pointerenter', () => { if (f.size < 64e6) prepare(f.name).catch(() => {}); });
+          tr.addEventListener('dragstart', e => {
+            const b = blobs.get(v.id + '|' + f.name);
+            if (!b) { e.preventDefault(); prepare(f.name).then(() => K.ui.toast('Decrypted — drag again'), () => {}); return; }
+            e.dataTransfer.setData('DownloadURL', `${b.mime}:${K.base(f.name).replace(/:/g, '_')}:${b.url}`);
+            e.dataTransfer.effectAllowed = 'copy';
+          });
+          tbody.append(tr);
+        });
+        list.append(rowBar, files.length ? h('table', { class: 'tbl' }, h('thead', null, h('tr', null, ['Name', 'Size', 'Modified', ''].map(t => h('th', null, t)))), tbody)
+          : h('div', { class: 'center' }, h('h3', null, 'Vault is empty'), dropHint));
+        status.append(h('span', null, v.name), h('span', null, `${files.length} file${files.length === 1 ? '' : 's'}`),
+          h('span', { class: v.dirty ? 'warn' : '' }, v.dirty ? 'UNSAVED CHANGES — click Save' : 'saved'),
+          h('span', { class: 'mono', title: 'Head of the hash chain: record this to detect rollback' }, 'head ' + v.head().slice(0, 12)),
+          K.vaults.length > 1 ? h('span', null, K.vaults.length + ' vaults mounted') : null);
+      }
+      win.cleanup(K.on('vault', () => { revoke(); render(); }));
+      render();
+      return win;
+    },
+  });
+})();
