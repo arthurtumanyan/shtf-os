@@ -6,6 +6,8 @@ A browser-hosted "OS" in ONE html file: boot verifier, desktop, encrypted append
 and first-party apps (Files, Text/HTML editor, Writer, Mail, Hex, Terminal, Images, Player, BASIC,
 Locator, Weather, Clock, Authenticator, System). No third-party code. ~300 KB.
 
+<img src="shtf_screenshot.jpg" alt="SHTF OS desktop" width="100%">
+
 ## Use
 Open `dist/shtf-os.html` in Chrome / Edge (best) or Firefox / Safari. Compare the fingerprint on the
 boot screen with the one you recorded (`dist/shtf-os.sha256`), click Boot.
