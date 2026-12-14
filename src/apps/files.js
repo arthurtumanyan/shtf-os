@@ -134,7 +134,7 @@
         status.append(h('span', null, v.name), h('span', null, `${files.length} file${files.length === 1 ? '' : 's'}`),
           h('span', { class: v.dirty ? 'warn' : '' }, v.dirty ? 'UNSAVED CHANGES — click Save' : 'saved'),
           h('span', { class: 'mono', title: 'Head of the hash chain: record this to detect rollback' }, 'head ' + v.head().slice(0, 12)),
-          K.vaults.length > 1 ? h('span', null, K.vaults.length + ' vaults mounted') : null);
+          ...(K.vaults.length > 1 ? [h('span', null, K.vaults.length + ' vaults mounted')] : []));
       }
       win.cleanup(K.on('vault', () => { revoke(); render(); }));
       render();
