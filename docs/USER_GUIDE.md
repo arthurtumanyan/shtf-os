@@ -1,6 +1,6 @@
 # SHTF OS User Guide
 
-**Version 0.6.0** · © 2026 Scot D Forshaw · Apache-2.0 · Toridion
+**Version 0.6.1** · © 2026 Scot D Forshaw · Apache-2.0 · Toridion
 
 SHTF OS is a small, signed, self-contained "operating system" that runs in a web browser. It is one HTML file. You open it, check that it is genuine, unlock an encrypted vault, and work with a set of built-in apps. It is designed for the day your normal computer, network or cloud account is gone: ransomware, fire, theft, a hack.
 
@@ -206,6 +206,7 @@ Send and receive APRS messages and position beacons through an APRS-IS internet 
 - **Send a compact position:** enter a locator (for example IO94tg), `lat,lon`, an airport code or a city, or press **From Locator**. Add a comment (up to 43 characters) and choose a symbol. The packet uses the compact (compressed) position format by default. A position beacon shows your location publicly on aprs.fi and similar sites.
 - **Inbox / Poll:** **Poll now** connects, asks the server for messages addressed to your callsign and listens for the set time (default 20 seconds), then disconnects. APRS-IS does not store messages, so you only receive messages that arrive while you are listening. **Auto-poll** repeats this every 1, 2, 5 or 15 minutes while the window is open. It is **off by default** and always starts off. **Reply** fills the To box; **Ack** sends an acknowledgement; **Save inbox to vault** appends to `Logs/aprs-messages.csv`. When the other station acknowledges your message, it shows as acked in the Sent list.
 - **Decode:** paste packets copied from a radio, a TNC log or the APRS-IS feed. It decodes plain and compressed positions, messages, status, objects and basic weather. **Use position** passes a decoded position to Weather and Locator.
+- **Server log:** the Send and Inbox tabs share a collapsible log at the bottom that shows exactly what was sent to the server and what came back. If a server gives no reply, the app says the send is unconfirmed. Some APRS-IS WebSocket ports are send-only, so polling there may return nothing.
 - APRS-IS confirms your login, not individual packets. "Sent" means the server accepted the login and received the packet.
 
 ### 6.12 Clock

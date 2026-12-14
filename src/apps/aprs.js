@@ -76,26 +76,30 @@
   }
 
   // ---------- one-shot APRS-IS session over WebSocket ----------
-  // Logs in, then either sends one packet (and waits briefly) or listens for listenMs. Always closes the socket.
+  // Send: login line and packet go out together in one frame (send-only ports expect that and may never answer).
+  // Poll: login with a filter, then listen for listenMs. Always closes the socket. res.log holds every frame, for the Server log.
   A.run = ({ url, call, pass, filter, packet, listenMs = 0 }) => new Promise(resolve => {
-    const res = { ok: false, verified: false, logresp: '', server: '', lines: [], error: '' };
-    let ws, done = false, loggedIn = false; const timers = [];
-    const finish = err => { if (done) return; done = true; timers.forEach(clearTimeout); if (err) res.error = err; res.ok = !res.error && res.verified; try { ws && ws.close(); } catch (e) { /* ignore */ } resolve(res); };
+    const res = { ok: false, verified: false, denied: false, logresp: '', server: '', lines: [], log: [], frames: 0, error: '' };
+    let ws, done = false, opened = false; const timers = [];
+    const login = `user ${call} pass ${pass} vers ${VERS}${filter ? ' filter ' + filter : ''}`;
+    const finish = err => { if (done) return; done = true; timers.forEach(clearTimeout); if (err) res.error = err; res.ok = !res.error && !res.denied; try { ws && ws.close(); } catch (e) { /* ignore */ } resolve(res); };
     try { ws = new WebSocket(url); } catch (e) { return finish('Could not open ' + url + ': ' + e.message); }
-    timers.push(setTimeout(() => finish(res.logresp ? '' : 'The server did not answer the login (timed out).'), 15000 + listenMs));
+    res.log.push('> ' + login.replace(/pass \S+/, 'pass ' + pass)); if (packet) res.log.push('> ' + packet);
+    timers.push(setTimeout(() => finish(opened ? '' : 'The connection did not open (timed out).'), 15000 + listenMs));
     ws.onerror = () => finish('Connection failed. Check the server address and your internet connection.');
-    ws.onclose = () => finish(loggedIn ? '' : (res.logresp ? '' : 'The server closed the connection before login finished.'));
-    ws.onopen = () => ws.send(`user ${call} pass ${pass} vers ${VERS}${filter ? ' filter ' + filter : ''}\r\n`);
+    ws.onclose = () => finish();
+    ws.onopen = () => {
+      opened = true;
+      ws.send(login + '\r\n' + (packet ? packet + '\r\n' : ''));
+      timers.push(setTimeout(() => finish(), packet ? 4000 : listenMs));
+    };
     ws.onmessage = ev => {
       for (const line of String(ev.data).split(/\r?\n/)) {
-        if (!line) continue;
+        if (!line) continue; res.frames++; res.log.push('< ' + line);
         if (line[0] === '#') {
-          if (/logresp/i.test(line) && !loggedIn) {
-            loggedIn = true; res.logresp = line; res.verified = /\bverified\b/i.test(line) && !/unverified/i.test(line); const sv = /server\s+(\S+)/i.exec(line); if (sv) res.server = sv[1].replace(/[,;]$/, '');
-            if (packet) {
-              if (!res.verified) return finish('The server did not accept the passcode for ' + call + '. Nothing was sent.');
-              ws.send(packet + '\r\n'); timers.push(setTimeout(() => finish(), 1500));
-            } else timers.push(setTimeout(() => finish(), listenMs));
+          if (/logresp/i.test(line)) {
+            res.logresp = line; res.verified = /\bverified\b/i.test(line) && !/unverified/i.test(line); res.denied = !res.verified; const sv = /server\s+(\S+)/i.exec(line); if (sv) res.server = sv[1].replace(/[,;]$/, '');
+            if (res.denied && packet) finish('The server did not accept the passcode for ' + call + '. The packet will have been ignored.');
           }
         } else res.lines.push(line);
       }
@@ -151,6 +155,9 @@
       const msgcap = h('input', { type: 'checkbox' }); msgcap.checked = c0.msgcap;
       const prev = h('div', { class: 'mono', style: { fontSize: '11px', wordBreak: 'break-all', margin: '4px 0', color: 'var(--mut, #6b7280)' } });
       const sentBox = h('div', { class: 'aprssent' });
+      const logPre = h('pre', { class: 'mono', style: { fontSize: '11px', whiteSpace: 'pre-wrap', wordBreak: 'break-all', margin: '6px 0 0', maxHeight: '160px', overflow: 'auto' } }, '(nothing yet)');
+      const logBox = h('details', { style: { marginTop: '10px' } }, h('summary', { class: 'mut', style: { cursor: 'pointer', fontSize: '12px' } }, 'Server log (what was sent and received)'), logPre);
+      const showLog = r => { logPre.textContent = (r.log && r.log.length ? r.log.join('\n') : '(no frames)') + (r.error ? '\n! ' + r.error : ''); };
 
       const msgPacket = () => {
         const c = myCall(), to = A.normCall(toI.value), text = msgI.value;
@@ -185,8 +192,9 @@
         if (!(await K.ui.confirm(`Send this ${what} to ${s.url}?\n\n${pkt}\n\nAPRS is public: anyone can read it.${what === 'position' ? ' This shows your location on aprs.fi and similar sites.' : ''}`, { title: 'Send to APRS-IS', ok: 'Send' }))) return false;
         if (busy) return false; busy = true; say('Connecting to ' + s.url + '…');
         const r = await A.run({ url: s.url, call: s.call, pass: s.pass, packet: pkt });
-        busy = false;
-        if (r.ok) { say(`Sent via ${r.server || 'APRS-IS server'} (login verified). APRS-IS does not acknowledge individual packets; a reply or ack from the other station appears on the next poll.`, 'ok'); return true; }
+        busy = false; showLog(r);
+        if (r.ok && r.verified) { say(`Sent via ${r.server || 'APRS-IS server'} (login verified). APRS-IS does not acknowledge individual packets; a reply or ack from the other station appears on the next poll.`, 'ok'); return true; }
+        if (r.ok) { say('Packet sent. This server did not reply, so neither the login nor delivery is confirmed. Check the Server log below, and a reply from the other station will show on the next poll.', 'warn'); return true; }
         say(r.error || ('Login was not verified: ' + r.logresp), 'bad'); return false;
       }
       async function sendMessage() {
@@ -235,7 +243,8 @@
         busy = true; const secs = Math.max(5, Math.min(120, +listenI.value || 20));
         say(`Connecting to ${s.url} and listening for messages to ${s.call} for ${secs} s…`);
         const r = await A.run({ url: s.url, call: s.call, pass: s.pass, filter: 'g/' + s.call, listenMs: secs * 1000 }); busy = false;
-        if (r.error && !r.lines.length) { say(r.error, 'bad'); return; }
+        showLog(r); if (r.error && !r.lines.length) { say(r.error, 'bad'); return; }
+        if (!r.frames) { say('The server sent nothing at all, not even a login reply. These ports may be send-only for WebSocket clients. See the Server log below.', 'warn'); return; }
         let added = 0;
         for (const line of r.lines) {
           const p = A.parse(line); if (!p || p.kind !== 'message' || p.addressee !== s.call) continue;
@@ -244,7 +253,7 @@
           if (p.ctl === 'ack') sent.forEach(x => { if (x.id === p.ctlId && x.to === p.from.toUpperCase()) x.status = 'acked'; });
         }
         drawInbox(); drawSent();
-        say(`${added} new message${added === 1 ? '' : 's'}. ${r.verified ? 'Login verified' : 'Login NOT verified: ' + r.logresp}${r.server ? ' by ' + r.server : ''}. Only messages that arrive while you are listening are received; APRS-IS does not store them.`, added ? 'ok' : '');
+        say(`${added} new message${added === 1 ? '' : 's'}. ${r.verified ? 'Login verified' : r.logresp ? 'Login NOT verified: ' + r.logresp : 'The server gave no login reply'}${r.server ? ' by ' + r.server : ''}. Only messages that arrive while you are listening are received; APRS-IS does not store them.`, added ? 'ok' : '');
         if (added) K.ui.toast(`${added} new APRS message${added === 1 ? '' : 's'}`, 'ok');
       }
       function setAuto() {
@@ -284,7 +293,7 @@
         h('div', { class: 'row', style: { flexWrap: 'wrap', gap: '8px' } }, callI, passL),
         h('div', { class: 'row', style: { flexWrap: 'wrap', gap: '8px', marginTop: '6px' } }, h('span', { class: 'mut' }, 'Server'), srvI, srvDL),
         h('label', { class: 'row', style: { gap: '6px', margin: '8px 0 2px', fontSize: '12px' } }, licence, 'I am a licensed radio amateur using my own callsign (needed to send)'),
-        status, tabs, sendPane, inboxPane, decPane,
+        status, tabs, sendPane, inboxPane, decPane, logBox,
         h('div', { class: 'mut', style: { fontSize: '11px', marginTop: '12px' } }, 'APRS packets are public. Nothing connects until you press a button. Position beacons show your location to everyone. The passcode is calculated from your callsign and is not a secret.')));
       win.cleanup(() => { clearInterval(autoTimer); });
       updPass(); showTab(); drawInbox(); updateAll();
