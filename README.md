@@ -1,10 +1,10 @@
-# SHTF OS  (v0.1 MVP)
+# SHTF OS
 
 Copyright 2026 Scot D Forshaw. Licensed under the Apache License 2.0 (see `LICENSE` and `NOTICE`).
 
 A browser-hosted "OS" in ONE html file: boot verifier, desktop, encrypted append-only vault,
-and minimal first-party apps (Vault, Text, Writer, Mail, Clock, Authenticator, System).
-No third-party code. ~115 KB.
+and first-party apps (Files, Text/HTML editor, Writer, Mail, Hex, Terminal, Images, Player, BASIC,
+Locator, Weather, Clock, Authenticator, System). No third-party code. ~300 KB.
 
 ## Use
 Open `dist/shtf-os.html` in Chrome / Edge (best) or Firefox / Safari. Compare the fingerprint on the
@@ -15,6 +15,7 @@ Keep copies of BOTH files on separate offline media. The OS file never changes; 
 
 ## Build
     node build.mjs            # release  -> dist/shtf-os.html (+ .sha256)
+    node build.mjs --net      # network build -> dist/shtf-os-net.html
     node build.mjs --test     # adds test hooks -> dist/shtf-os.test.html (never ship)
 First run generates `keys/signing.pem` (Ed25519). KEEP IT PRIVATE and back it up; delete it from any
 copy of this folder you share. Your own key => your own publisher fingerprint.
