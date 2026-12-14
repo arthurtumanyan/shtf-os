@@ -4,7 +4,7 @@ Copyright 2026 Scot D Forshaw. Licensed under the Apache License 2.0 (see `LICEN
 
 A browser-hosted "OS" in ONE html file: boot verifier, desktop, encrypted append-only vault,
 and first-party apps (Files, Text/HTML editor, Writer, Mail, Hex, Terminal, Images, Player, BASIC,
-Locator, Weather, Clock, Authenticator, System). No third-party code. ~300 KB.
+Locator, Weather, APRS, Clock, Authenticator, System). No third-party code. ~300 KB.
 
 <img src="shtf_screenshot.jpg" alt="SHTF OS desktop" width="100%">
 
@@ -72,6 +72,10 @@ Tests: `test/t1..t7` (Playwright + Chrome). t7 needs a local ws server (see test
 - **BASIC**: line-numbered interpreter (PRINT/INPUT/IF-THEN-ELSE/FOR/GOSUB/DATA/arrays/string functions, LOC$()). Sandboxed: it can only compute and print. Stop always works.
 - **Locator**: Maidenhead <-> lat/lon, distance & bearing, UK OS grid, position from browser location, serial NMEA GPS (Web Serial) or NMEA over WebSocket; "Set clock from GPS"; "Log position" appends to Logs/positions.csv in the vault.
 
+## v0.6 additions
+- **APRS** app (needs internet, user-initiated): send messages to other callsigns and compact (compressed) position beacons, poll for messages addressed to your callsign, and decode pasted packets. Connects to an APRS-IS server over WebSocket (default `wss://ametx.com:8888`); the APRS-IS passcode is calculated from your callsign. Every send shows the exact packet and needs confirmation; sending needs a licensed callsign that is yours. Auto-poll is off by default. Only servers in the signed Content-Security-Policy work; add one with `--aprs-server=wss://HOST:PORT` (the `--net` build allows any ws/wss host). APRS packets are public.
+- Fix: stray "null" in the Vault status bar.
+
 ## v0.5 additions
 - **Weather** app: Open-Meteo by default (free, no key). Search by city, airport code (IATA/ICAO, built-in table, works offline), lat,lon or Maidenhead locator; or use browser location or the Locator's latest position. Forecast and place-search hosts are settings but only hosts present in the signed Content-Security-Policy work; add more at build time with `--weather-host=HOST --geo-host=HOST`. Only coordinates rounded to about 1 km are sent, and only when you press Get weather.
 - Credits and copyright in the boot screen, About (System app), signed manifest, page metadata and every source file.
@@ -87,3 +91,5 @@ node build.mjs --net      # network build   -> dist/shtf-os-net.html
 The first build creates `keys/signing.pem` (Ed25519). Keep it private and backed up; it is git-ignored. `dist/shtf-os.sha256` lists the file hashes, bundle fingerprints and publisher key to publish with a release. Forks sign with their own key and have their own fingerprints.
 
 Weather: the default provider is Open-Meteo (free for non-commercial use, CC BY 4.0 data). Use `--weather-host=HOST --geo-host=HOST` at build time for a different provider.
+
+APRS: `--aprs-server=wss://HOST:PORT` adds an APRS-IS WebSocket server to the allowed list.

@@ -25,6 +25,7 @@ const priv = crypto.createPrivateKey(fs.readFileSync(keyPath));
 const pubRaw = Buffer.from(crypto.createPublicKey(priv).export({ format: 'jwk' }).x, 'base64url');
 const PUB_B64 = pubRaw.toString('base64');
 
+const NET = process.argv.includes('--net');   // variant allowing ws:/wss: to ANY host (LAN gateways, devices)
 // ---- weather hosts (CSP only allows these; add more at build time with --weather-host=HOST --geo-host=HOST) ----
 const flag = n => process.argv.filter(a => a.startsWith('--' + n + '=')).map(a => a.slice(n.length + 3).trim().toLowerCase());
 const hostOk = x => /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(x) && x.includes('.');
@@ -32,11 +33,18 @@ const weather = { hosts: [...new Set([...(cfg.weather?.hosts || []), ...flag('we
 for (const x of [...weather.hosts, ...weather.geoHosts]) if (!hostOk(x)) { console.error('bad weather host: ' + x); process.exit(1); }
 const weatherOrigins = [...weather.hosts, ...weather.geoHosts].map(x => 'https://' + x);
 
+// ---- APRS-IS servers (WebSocket; CSP only allows these; add with --aprs-server=wss://HOST:PORT) ----
+const aprsServers = [...new Set([...(cfg.aprs?.servers || []), ...process.argv.filter(a => a.startsWith('--aprs-server=')).map(a => a.slice(14).trim())])];
+for (const u of aprsServers) { let x; try { x = new URL(u); } catch (e) { x = null; } if (!x || !/^wss?:$/.test(x.protocol) || !x.hostname) { console.error('bad aprs server (need ws:// or wss://host:port): ' + u); process.exit(1); } }
+const aprs = { servers: aprsServers, net: NET };
+const aprsOrigins = aprsServers.map(u => new URL(u).protocol + '//' + new URL(u).host);
+
 // ---- sources ----
 const sub = s => s
   .replaceAll('__VERSION__', cfg.version)
   .replaceAll('__TIME_SOURCES__', JSON.stringify(cfg.timeSources))
   .replaceAll('__WEATHER__', JSON.stringify(weather))
+  .replaceAll('__APRS__', JSON.stringify(aprs))
   .replaceAll('__COPYRIGHT__', cfg.copyright)
   .replaceAll('__AUTHOR__', cfg.author);
 const mods = {};
@@ -60,8 +68,7 @@ for (const [name, src] of [...Object.entries(mods), ['boot', boot]]) {
 // ---- CSP ----
 const b64h = s => `'sha256-${sha(s).toString('base64')}'`;
 const scriptSrc = [boot, ...order.map(m => mods[m])].map(b64h).join(' ');
-const NET = process.argv.includes('--net');   // variant allowing ws:/wss: to ANY host (LAN gateways, devices)
-const connect = [...new Set([...cfg.timeSources.map(s => new URL(s.url).origin), ...(cfg.connect || []), ...weatherOrigins, ...(NET ? ['ws:', 'wss:'] : [])])].join(' ') || "'none'";
+const connect = [...new Set([...cfg.timeSources.map(s => new URL(s.url).origin), ...(cfg.connect || []), ...weatherOrigins, ...aprsOrigins, ...(NET ? ['ws:', 'wss:'] : [])])].join(' ') || "'none'";
 const csp = [
   "default-src 'none'", `script-src ${scriptSrc}`, "style-src 'unsafe-inline'",
   "img-src data: blob:", "media-src blob:", `connect-src ${connect}`,
@@ -75,6 +82,7 @@ const manifest = JSON.stringify({
   name: cfg.name, version: cfg.version, built: cfg.built, order, hashes, csp: sha(csp).toString('hex'),
   timeSources: cfg.timeSources.map(s => new URL(s.url).origin),
   weather: weatherOrigins,
+  aprs: aprsOrigins,
   author: cfg.author, copyright: cfg.copyright, license: cfg.license,
 });
 const sig = crypto.sign(null, Buffer.from(manifest, 'utf8'), priv).toString('base64');

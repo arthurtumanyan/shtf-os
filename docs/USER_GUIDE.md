@@ -1,6 +1,6 @@
 # SHTF OS User Guide
 
-**Version 0.5.1** · © 2026 Scot D Forshaw · Apache-2.0 · Toridion
+**Version 0.6.0** · © 2026 Scot D Forshaw · Apache-2.0 · Toridion
 
 SHTF OS is a small, signed, self-contained "operating system" that runs in a web browser. It is one HTML file. You open it, check that it is genuine, unlock an encrypted vault, and work with a set of built-in apps. It is designed for the day your normal computer, network or cloud account is gone: ransomware, fire, theft, a hack.
 
@@ -11,8 +11,8 @@ SHTF OS is a small, signed, self-contained "operating system" that runs in a web
 - Opens from a single file, with no installation and no server.
 - Checks its own code at start-up against a signature (Ed25519) and refuses to run if anything has been altered.
 - Keeps your files in an **encrypted vault** (AES-256-GCM, key derived from your passphrase with PBKDF2-SHA256, 600,000 rounds). The vault is a single file you can copy, back up or store anywhere.
-- Includes first-party apps: Vault, Text, Writer, Mail, Hex, Terminal, Images, Player, BASIC, Locator, Weather, Clock, Authenticator and System.
-- Makes no network connections unless you ask it to (time sync, weather, or a WebSocket/serial terminal).
+- Includes first-party apps: Vault, Text, Writer, Mail, Hex, Terminal, Images, Player, BASIC, Locator, Weather, APRS, Clock, Authenticator and System.
+- Makes no network connections unless you ask it to (time sync, weather, APRS, or a WebSocket/serial terminal).
 
 ## 2. Getting it and checking it
 
@@ -186,7 +186,7 @@ Converts between Maidenhead grid locators, GPS coordinates and grid references. 
 
 ### 6.10 Weather
 
-Shows current conditions, the next 24 hours and a 7-day forecast. **This app needs the internet** and is the only app besides Clock sync that talks to external servers.
+Shows current conditions, the next 24 hours and a 7-day forecast. **This app needs the internet.** Weather, APRS and Clock sync are the only features that talk to external servers.
 
 - **Location**: type a city, an airport code (IATA or ICAO; about 110 are built in and work offline), `lat,lon`, or a Maidenhead locator. Prefix with `city:` to force a city search.
 - Buttons: **Get weather**, **My location** (browser location) and **From Locator**. Nothing is requested until you press **Get weather**.
@@ -196,17 +196,29 @@ Shows current conditions, the next 24 hours and a 7-day forecast. **This app nee
 - Only hosts that are in the build's Content Security Policy can be used. To use another weather host, rebuild with `--weather-host=HOST` and `--geo-host=HOST`.
 - **Licence note**: Open-Meteo's free API is for non-commercial use only and requires attribution (CC BY 4.0). Commercial users need an Open-Meteo subscription or their own host.
 
-### 6.11 Clock
+### 6.11 APRS
+
+Send and receive APRS messages and position beacons through an APRS-IS internet server. **This app needs the internet.** Nothing connects until you press a button.
+
+- **Setup:** enter your callsign (for example `M0ABC-7`). The APRS-IS passcode is calculated for you and shown under the box; it is an identity check, not a secret. The server defaults to `wss://ametx.com:8888`. Only servers allowed in the signed build can be used; add one with `--aprs-server=wss://HOST:PORT` when building, or use the net build.
+- **Licence:** tick the box to confirm you are a licensed radio amateur using your own callsign. Sending is blocked until you do.
+- **Send a message:** enter the To callsign and up to 67 characters of plain text (no `{`, `|` or `~`). The app shows the exact packet and asks you to confirm. Messages are numbered so the other station can acknowledge them.
+- **Send a compact position:** enter a locator (for example IO94tg), `lat,lon`, an airport code or a city, or press **From Locator**. Add a comment (up to 43 characters) and choose a symbol. The packet uses the compact (compressed) position format by default. A position beacon shows your location publicly on aprs.fi and similar sites.
+- **Inbox / Poll:** **Poll now** connects, asks the server for messages addressed to your callsign and listens for the set time (default 20 seconds), then disconnects. APRS-IS does not store messages, so you only receive messages that arrive while you are listening. **Auto-poll** repeats this every 1, 2, 5 or 15 minutes while the window is open. It is **off by default** and always starts off. **Reply** fills the To box; **Ack** sends an acknowledgement; **Save inbox to vault** appends to `Logs/aprs-messages.csv`. When the other station acknowledges your message, it shows as acked in the Sent list.
+- **Decode:** paste packets copied from a radio, a TNC log or the APRS-IS feed. It decodes plain and compressed positions, messages, status, objects and basic weather. **Use position** passes a decoded position to Weather and Locator.
+- APRS-IS confirms your login, not individual packets. "Sent" means the server accepted the login and received the packet.
+
+### 6.12 Clock
 
 Shows the time and lets you correct it, which matters for one-time codes when the machine clock is wrong. **Sync from network** uses HTTPS time services (not NTP). **Use device clock** returns to the local clock. You can also set the time by hand.
 
-### 6.12 Authenticator
+### 6.13 Authenticator
 
 ![Authenticator](images/auth.png)
 
 Generates one-time codes (TOTP and HOTP) for two-factor sign-in. Add an account with a service name, account name and Base32 secret, or import an `otpauth://totp` link. Secrets are stored encrypted in the vault at `System/authenticator.json`. Keep your secrets here as a backup so that losing a phone does not lock you out of accounts.
 
-### 6.13 System
+### 6.14 System
 
 ![System app](images/system.png)
 

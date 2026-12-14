@@ -5,7 +5,7 @@
 (() => {
   const K = SHTF, { h } = K, F = K.vaultFlows;
   const SETFILE = 'System/settings.json';
-  K.settings = { autoLockMin: 15, wallpaper: 'highlands', autoSave: true, weather: null };
+  K.settings = { autoLockMin: 15, wallpaper: 'highlands', autoSave: true, weather: null, aprs: null };
 
   K.onStart(() => {
     const os = document.getElementById('os');
@@ -24,7 +24,7 @@
     // ---------------------------------------------------------------- settings (kept inside the vault, never in browser storage)
     const saveSettings = async () => {
       const v = K.mount.active(); if (v.state !== 'open') return;
-      try { await v.put(SETFILE, K.utf8(JSON.stringify({ theme: K.theme.mode, wallpaper: K.settings.wallpaper, autoLockMin: K.settings.autoLockMin, autoSave: K.settings.autoSave, weather: K.settings.weather })), 'application/json'); } catch (e) { /* ignore */ }
+      try { await v.put(SETFILE, K.utf8(JSON.stringify({ theme: K.theme.mode, wallpaper: K.settings.wallpaper, autoLockMin: K.settings.autoLockMin, autoSave: K.settings.autoSave, weather: K.settings.weather, aprs: K.settings.aprs })), 'application/json'); } catch (e) { /* ignore */ }
     };
     K.saveSettings = saveSettings;
     const setTheme = m => { K.theme.set(m); saveSettings(); };
@@ -35,7 +35,7 @@
       if (!v.has(SETFILE)) return;
       try {
         const s = JSON.parse(K.unutf8((await v.get(SETFILE)).bytes));
-        if (s.theme) K.theme.set(s.theme); if (s.wallpaper) K.settings.wallpaper = s.wallpaper; if (s.autoLockMin != null) K.settings.autoLockMin = s.autoLockMin; if (s.autoSave != null) K.settings.autoSave = !!s.autoSave; if (s.weather && typeof s.weather === 'object') K.settings.weather = s.weather;
+        if (s.theme) K.theme.set(s.theme); if (s.wallpaper) K.settings.wallpaper = s.wallpaper; if (s.autoLockMin != null) K.settings.autoLockMin = s.autoLockMin; if (s.autoSave != null) K.settings.autoSave = !!s.autoSave; if (s.weather && typeof s.weather === 'object') K.settings.weather = s.weather; if (s.aprs && typeof s.aprs === 'object') K.settings.aprs = s.aprs;
         paintWall(); K.emit('settings');
       } catch (e) { /* ignore */ }
     });
