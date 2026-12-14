@@ -1,0 +1,270 @@
+# SHTF OS User Guide
+
+**Version 0.5.1** · © 2026 Scot D Forshaw · Apache-2.0 · Toridion
+
+SHTF OS is a small, signed, self-contained "operating system" that runs in a web browser. It is one HTML file. You open it, check that it is genuine, unlock an encrypted vault, and work with a set of built-in apps. It is designed for the day your normal computer, network or cloud account is gone: ransomware, fire, theft, a hack.
+
+![The SHTF OS desktop](images/desktop.png)
+
+## 1. What it does
+
+- Opens from a single file, with no installation and no server.
+- Checks its own code at start-up against a signature (Ed25519) and refuses to run if anything has been altered.
+- Keeps your files in an **encrypted vault** (AES-256-GCM, key derived from your passphrase with PBKDF2-SHA256, 600,000 rounds). The vault is a single file you can copy, back up or store anywhere.
+- Includes first-party apps: Vault, Text, Writer, Mail, Hex, Terminal, Images, Player, BASIC, Locator, Weather, Clock, Authenticator and System.
+- Makes no network connections unless you ask it to (time sync, weather, or a WebSocket/serial terminal).
+
+## 2. Getting it and checking it
+
+Download these files from the project's GitHub Releases page. You need `shtf-os.sha256` plus whichever build suits you:
+
+| File | Purpose |
+|---|---|
+| `shtf-os.html` | The standard build. WebSocket access only to `localhost` / `127.0.0.1`. |
+| `shtf-os-net.html` | The "net" build. WebSocket access to any host (asks first for non-private addresses). |
+| `shtf-os.sha256` | The published checksums and the publisher key. |
+
+Always keep a copy on a USB stick or other medium that is separate from your main computer.
+
+**Check the file before you trust it.**
+
+1. Compute the SHA-256 of the file you downloaded. On macOS or Linux: `shasum -a 256 shtf-os.html`. On Windows: `certutil -hashfile shtf-os.html SHA256`.
+2. Compare it with the value in `shtf-os.sha256` from the release page.
+3. Open the file. On the boot screen, compare the **bundle fingerprint** and the **publisher key** with the values published in the release notes.
+
+If any of these differ, do not use the file.
+
+## 3. Starting up
+
+Open the HTML file in a current Chrome, Edge, Firefox or Safari. The boot screen shows the version, the bundle fingerprint (the first 32 hex characters in groups of four) and a **Boot** button. Click **Boot**.
+
+Before the desktop appears, the loader verifies the signature, every module hash, the Content Security Policy and that there are no extra scripts. If any check fails, the system stops and tells you.
+
+Chrome and Edge give the best experience because they support saving directly to a vault file and dragging files out to the desktop. Other browsers work, but use **Download** to get files out and **Save** will download the vault file.
+
+## 4. The desktop
+
+The taskbar runs along the bottom of the screen (see the picture in section 1).
+
+- **Launcher** (the grid button at the left of the taskbar, or **Ctrl/Cmd+K**): lists every app and the main actions. Type to filter.
+- **Taskbar**: one icon per app. A dot shows apps that are running.
+- **Vault chip** (right of the taskbar): shows the active vault and whether it is locked or unlocked.
+- **Theme button** and **Quick settings** (sliders icon): theme, wallpaper, auto-lock time, and auto-save.
+- **Clock** at the far right.
+
+Launcher actions: Create a new vault…, Open a vault file…, Save all unsaved vaults, Lock all vaults, Change vault passphrase / keys…, Create recovery key…, Sync time from network, Toggle dark / light theme, Restart (wipe memory).
+
+If a vault has unsaved changes the browser warns you before you close the tab.
+
+## 5. Vaults
+
+![The Vault app](images/files.png)
+
+A vault is one encrypted file, normally named `something.shtfvault`. Everything inside is encrypted and every change is chained to the previous one, so tampering or rollback can be detected. Older versions of a file are kept until you compact the vault.
+
+### 5.1 Create a vault
+
+1. Click **New** in the Vault app (or use the launcher).
+2. Choose a passphrase of at least **10 characters**. Four random words is a good choice. Type it twice.
+3. The new vault is seeded with `README - Recovery runbook.txt`. Edit it to hold your own recovery notes.
+4. Click **Save** to write the vault file. In Chrome or Edge you pick a file location and later saves go to the same file. In other browsers a file is downloaded.
+
+### 5.2 Open (mount) a vault
+
+Click **Mount…** (or "Open a vault file…" in the launcher), choose the `.shtfvault` file, and enter the passphrase. You can mount several vaults at once; the drop-down at the top left of the Vault window selects the active one.
+
+If you forgot the passphrase, use a recovery key (section 5.6).
+
+### 5.3 Add and take out files
+
+- **Add files…** or drag files or folders onto the Vault window to encrypt them.
+- Select a row, then use the row buttons: **Open**, **Hex**, **Download**, **History**, **Copy to…**, **Rename**, **Delete**.
+- **Download** decrypts one file to your normal downloads. In Chrome and Edge you can also drag a row out to the desktop.
+- **Delete** removes a file from the list but older versions stay in the history until you compact.
+- **Copy to…** copies a file into another mounted, unlocked vault.
+- **History** shows earlier versions of a file.
+
+### 5.4 Toolbar reference
+
+| Button | What it does |
+|---|---|
+| New | Create a new vault |
+| Mount… | Open an existing vault file |
+| Unmount | Close the active vault (asks to save if needed) |
+| Add files… | Encrypt files into the vault |
+| Save | Write the vault to its file |
+| Verify | Re-check every record and the hash chain |
+| Export all… | Write all files out **decrypted** to a folder or a zip (asks for confirmation) |
+| Recovery key… | Show or create a recovery key or recovery shares |
+| Change keys… | Change passphrase and keys (the re-key wizard) |
+| Compact | Make a copy that keeps only the newest version of each file |
+| Lock | Lock the vault and clear its key from memory |
+
+The status bar shows the file name, number of files, whether there are unsaved changes, and the **head** of the hash chain. Write down the head value after each important save: if an old copy of the vault is ever swapped in, the head will not match.
+
+### 5.5 Saving, auto-save and auto-lock
+
+- **Save** writes the vault. Unsaved changes are marked in the status bar.
+- **Auto-save** (Quick settings, "Auto-save vaults bound to a file") saves every few seconds for vaults that have a file handle (Chrome and Edge).
+- **Auto-lock** locks all vaults after inactivity. Choose Never, 5, 15 or 60 minutes in Quick settings. The default is 15 minutes. Mouse clicks and key presses reset the timer.
+- Both settings are stored inside the vault itself (`System/settings.json`).
+
+### 5.6 Recovery keys
+
+The recovery key is the vault key itself, written as text. Anyone who holds it can open the vault, so protect it like the passphrase.
+
+- Use **Recovery key…** to create it. It looks like `SHTF-RK1-…`.
+- You can split it into **shares** (`SHTF-SH1-…`) using Shamir's method, so that a chosen number of shares together are needed to recover it and fewer reveal nothing. Give shares to separate trusted people or places.
+- To open a vault with a key, choose **Unlock with recovery key** in the unlock dialog.
+
+### 5.7 Changing the passphrase or keys
+
+**Change keys…** runs a wizard that writes a **new** vault with a new salt and new key. The old vault file is not changed and can still be opened with the old passphrase and keys. After re-keying, securely destroy the old file and any old recovery keys.
+
+### 5.8 Compact
+
+**Compact** creates a copy containing only the newest version of each file. The original stays untouched with its full history. The copy has a new chain head.
+
+## 6. The apps
+
+### 6.1 Text
+
+![Text editor](images/text.png)
+
+A plain text and HTML editor. Toolbar: **Open, Save, Save as, Download, Preview, Wrap**. HTML, HTM and SVG files preview automatically in a sandbox with scripts disabled. The Tab key inserts two spaces.
+
+### 6.2 Writer
+
+![Writer](images/writer.png)
+
+A word processor. Toolbar: **Open, Save, Save as, Undo, Redo**, bold, italic, underline, headings, lists and quote, and an **Export…** menu (Word `.docx`, PDF through the print dialog, and other formats). Documents save as `.wdoc`. It also opens HTML, text and Markdown.
+
+### 6.3 Mail
+
+![Mail](images/mail.png)
+
+An offline mail archive and draft writer. **Import…** reads `.eml` and `.mbox` files into the vault so you can read old mail with no mail server. Toolbar: **Compose, Reply, Import…, Save draft to vault, Delete draft, Download .eml, Open in mail client**. HTML mail is shown only in a sandbox with scripts disabled. SHTF OS does not send mail itself: it prepares the message and hands it to your mail client.
+
+### 6.4 Hex
+
+![Hex editor](images/hex.png)
+
+A binary editor for inspecting or repairing files. Toolbar: **New, Open** (local or from the vault), **Save, Download, Find, Go to, Insert 00, Delete, Undo**. The inspector panel shows the selected bytes as numbers and text.
+
+### 6.5 Terminal
+
+![Terminal](images/terminal.png)
+
+Four ways to connect:
+
+- **Local shell**: a recovery shell that works on the active vault. Type `help` for the list. Commands include `ls`, `cat`, `head`, `tail`, `wc`, `grep`, `hexdump`, `sha256sum`, `stat`, `echo TEXT > FILE`, `cp`, `mv`, `rm`, `open`, `hex`, `export`, `history`, `vaults`, `use N`, `unlock`, `lock`, `sync-time`, `date`, `fingerprint`, `version` and `clear`.
+- **WebSocket…**: connect to a gateway. Two protocols: `ttyd` (default URL `ws://localhost:7681/ws`) or `raw`. The standard build only allows `localhost` and `127.0.0.1`. The net build allows any host and asks first if the address is not private.
+- **Serial…**: connect to a device on a serial port using Web Serial (Chrome and Edge). Baud rates from 9600 to 921600; the default is 115200. Use it for boards, radios and other serial consoles.
+- **SSH…**: shows help only. A browser cannot make a raw SSH connection. To reach a remote machine, run a gateway on a computer you trust, for example:
+
+  `ttyd -p 7681 -W -i lo0 ssh user@192.168.1.9`
+
+  then use **WebSocket…** with protocol `ttyd` and the URL `ws://localhost:7681/ws`. Do not use ttyd's `-c` option.
+
+### 6.6 Images
+
+An image viewer. Toolbar: **Open, Fit, 1:1**, zoom in and out, **Rotate, Download**, and next/previous. Scroll to zoom.
+
+### 6.7 Player
+
+An audio player. **Open** a file or **Refresh** the playlist built from audio files in the vault. Controls for speed, loop and volume, and a spectrum display.
+
+### 6.8 BASIC
+
+A line-numbered BASIC interpreter. Toolbar: **Open, Save, Save as, Clear output, Help, Run, Stop**. Programs save as `.bas`. Click **Help** for the language reference.
+
+### 6.9 Locator
+
+![Locator](images/locator.png)
+
+Converts between Maidenhead grid locators, GPS coordinates and grid references. It can use the device's GPS if the browser allows it. Its last result is also available to the Weather app.
+
+### 6.10 Weather
+
+Shows current conditions, the next 24 hours and a 7-day forecast. **This app needs the internet** and is the only app besides Clock sync that talks to external servers.
+
+- **Location**: type a city, an airport code (IATA or ICAO; about 110 are built in and work offline), `lat,lon`, or a Maidenhead locator. Prefix with `city:` to force a city search.
+- Buttons: **Get weather**, **My location** (browser location) and **From Locator**. Nothing is requested until you press **Get weather**.
+- **Saved places** appear as chips. **Log to vault** appends a snapshot to `Logs/weather.csv`.
+- **Settings**: forecast host and place-search host, units (metric, UK, imperial, knots) and auto-refresh (manual, 15, 30 or 60 minutes). Units default from your time zone.
+- Default provider is Open-Meteo, which needs no key. Coordinates are rounded to 0.01 degrees before they are sent.
+- Only hosts that are in the build's Content Security Policy can be used. To use another weather host, rebuild with `--weather-host=HOST` and `--geo-host=HOST`.
+- **Licence note**: Open-Meteo's free API is for non-commercial use only and requires attribution (CC BY 4.0). Commercial users need an Open-Meteo subscription or their own host.
+
+### 6.11 Clock
+
+Shows the time and lets you correct it, which matters for one-time codes when the machine clock is wrong. **Sync from network** uses HTTPS time services (not NTP). **Use device clock** returns to the local clock. You can also set the time by hand.
+
+### 6.12 Authenticator
+
+![Authenticator](images/auth.png)
+
+Generates one-time codes (TOTP and HOTP) for two-factor sign-in. Add an account with a service name, account name and Base32 secret, or import an `otpauth://totp` link. Secrets are stored encrypted in the vault at `System/authenticator.json`. Keep your secrets here as a backup so that losing a phone does not lock you out of accounts.
+
+### 6.13 System
+
+![System app](images/system.png)
+
+Shows the integrity card: version, author, bundle fingerprint, publisher key, signature status, and the network origins the build may contact. **Re-verify running code** repeats the integrity checks on demand. It also shows the Content Security Policy and module hashes, and explains what the system does and does not protect against.
+
+## 7. Settings
+
+Open **Quick settings** (sliders icon):
+
+| Setting | Options |
+|---|---|
+| Theme | Light or dark |
+| Wallpaper | Several built-in wallpapers |
+| Auto-lock | Never, 5, 15 or 60 minutes (default 15) |
+| Auto-save | On or off |
+
+Settings are saved in the unlocked vault, so they follow the vault to another machine.
+
+## 8. Security notes
+
+**What it protects.** Vault contents at rest: without the passphrase or recovery key the file is unreadable, and any change to it is detected. The running code is checked against the publisher's signature.
+
+**What it does not protect against.**
+
+- A compromised computer. Malware that watches the keyboard or screen can capture the passphrase and the data. Use a computer you trust.
+- A weak passphrase. Anyone with a copy of the vault can try guesses offline. Use a long passphrase.
+- A forgotten passphrase with no recovery key. The data cannot be recovered.
+- Old copies. After a re-key, the old vault still opens with the old keys.
+- A bad download. Always check the hash and the fingerprint.
+
+**Good habits.**
+
+- Keep at least two copies of the vault on separate media, and one off-site.
+- Record the vault's chain head after each important save.
+- Store recovery key shares in different places with different people.
+- Keep a copy of `shtf-os.html` with the vault. The vault format is documented in the source, but the app is the easy way in.
+- Lock the vault when you step away.
+
+## 9. Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| Boot screen says verification failed | The file was changed or damaged. Download it again and re-check the hash. |
+| "Wrong passphrase" | Check caps lock and keyboard layout. Try a recovery key. |
+| Cannot save directly to a file | Your browser does not support file access. Use Chrome or Edge, or use the downloaded copy. |
+| Cannot drag files out | Only some browsers support it. Use **Download**. |
+| Weather shows an error | Check the internet connection, then the host settings. A blocked host needs a rebuild with the weather host flags. |
+| WebSocket refused | The standard build only allows localhost. Use the net build for other hosts. |
+| Serial button does nothing | Web Serial is supported only in Chrome and Edge, and only on secure pages (https or file). |
+| Time-based codes are wrong | Open Clock and use **Sync from network**. |
+| Vault will not unlock after re-keying | You are using the old file with new keys or the reverse. Check which file you opened. |
+
+## 10. Limits and untested items
+
+Tested with an automated test suite against the test build. Not yet tested: live weather requests, real serial hardware, a real `ttyd` gateway, native file pickers on every platform, and mobile browsers. The vault format and code have not had an independent cryptographic review.
+
+## 11. Licence and credits
+
+SHTF OS is © 2026 Scot D Forshaw and released under the **Apache License 2.0**. You may use, modify and redistribute it, keeping the copyright, licence and `NOTICE` file. The names "SHTF OS" and "Toridion" and the publisher signing key are not licensed: only releases signed by the publisher's key are official releases.
+
+Weather data by Open-Meteo.com (CC BY 4.0).
