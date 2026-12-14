@@ -76,7 +76,8 @@
   }
 
   // ---------- one-shot APRS-IS session over WebSocket ----------
-  // Send: login line and packet go out together in one frame (send-only ports expect that and may never answer).
+  // Send: login first; once the server answers the login, the packet goes out as its OWN frame (a packet in the login frame is
+  // read as a login command and ignored). If the server never answers the login, the packet is sent anyway after 5 s.
   // Poll: login with a filter, then listen for listenMs. Always closes the socket. res.log holds every frame, for the Server log.
   A.run = ({ url, call, pass, filter, packet, listenMs = 0 }) => new Promise(resolve => {
     const res = { ok: false, verified: false, denied: false, logresp: '', server: '', lines: [], log: [], frames: 0, error: '' };
@@ -84,22 +85,27 @@
     const login = `user ${call} pass ${pass} vers ${VERS}${filter ? ' filter ' + filter : ''}`;
     const finish = err => { if (done) return; done = true; timers.forEach(clearTimeout); if (err) res.error = err; res.ok = !res.error && !res.denied; try { ws && ws.close(); } catch (e) { /* ignore */ } resolve(res); };
     try { ws = new WebSocket(url); } catch (e) { return finish('Could not open ' + url + ': ' + e.message); }
-    res.log.push('> ' + login.replace(/pass \S+/, 'pass ' + pass)); if (packet) res.log.push('> ' + packet);
-    timers.push(setTimeout(() => finish(opened ? '' : 'The connection did not open (timed out).'), 15000 + listenMs));
+    res.log.push('> ' + login.replace(/pass \S+/, 'pass ' + pass));
+    let sentPkt = false;
+    const sendPkt = () => { if (sentPkt || !packet || done) return; sentPkt = true; res.log.push('> ' + packet); ws.send(packet + '\r\n'); timers.push(setTimeout(() => finish(), 2500)); };
+    timers.push(setTimeout(() => finish(opened ? '' : 'The connection did not open (timed out).'), 20000 + listenMs));
+    ws.binaryType = 'arraybuffer';
     ws.onerror = () => finish('Connection failed. Check the server address and your internet connection.');
     ws.onclose = () => finish();
     ws.onopen = () => {
       opened = true;
-      ws.send(login + '\r\n' + (packet ? packet + '\r\n' : ''));
-      timers.push(setTimeout(() => finish(), packet ? 4000 : listenMs));
+      ws.send(login + '\r\n');
+      if (packet) timers.push(setTimeout(sendPkt, 5000)); else timers.push(setTimeout(() => finish(), listenMs));
     };
     ws.onmessage = ev => {
-      for (const line of String(ev.data).split(/\r?\n/)) {
+      const text = typeof ev.data === 'string' ? ev.data : new TextDecoder().decode(ev.data);   // the server sends binary frames
+      for (const line of text.split(/\r?\n/)) {
         if (!line) continue; res.frames++; res.log.push('< ' + line);
         if (line[0] === '#') {
           if (/logresp/i.test(line)) {
             res.logresp = line; res.verified = /\bverified\b/i.test(line) && !/unverified/i.test(line); res.denied = !res.verified; const sv = /server\s+(\S+)/i.exec(line); if (sv) res.server = sv[1].replace(/[,;]$/, '');
             if (res.denied && packet) finish('The server did not accept the passcode for ' + call + '. The packet will have been ignored.');
+            else if (packet) sendPkt();
           }
         } else res.lines.push(line);
       }

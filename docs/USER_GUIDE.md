@@ -1,6 +1,6 @@
 # SHTF OS User Guide
 
-**Version 0.6.1** · © 2026 Scot D Forshaw · Apache-2.0 · Toridion
+**Version 0.6.3** · © 2026 Scot D Forshaw · Apache-2.0 · Toridion
 
 SHTF OS is a small, signed, self-contained "operating system" that runs in a web browser. It is one HTML file. You open it, check that it is genuine, unlock an encrypted vault, and work with a set of built-in apps. It is designed for the day your normal computer, network or cloud account is gone: ransomware, fire, theft, a hack.
 
