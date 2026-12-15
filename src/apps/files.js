@@ -109,7 +109,8 @@
         if (sel && !files.some(f => f.name === sel)) sel = null;
         const act = (label, icon, fn, o = {}) => btn(label, icon, fn, { off: !sel, ...o });
         const rowBar = h('div', { class: 'toolbar', style: { borderTop: '0' } },
-          act('Open', 'open', () => K.openFile(sel, v)), act('Hex', 'hex', () => K.launch('hex', { name: sel, vault: v })),
+          act('Open', 'open', () => K.openFile(sel, v)), act('Open with…', 'plug', () => K.openWith(sel, v), { title: 'Choose an app, and optionally always use it for this file type' }),
+          ...(sel && K.ext(sel) === 'bas' ? [act('Run', 'play', () => K.launch('run', { name: sel, vault: v }))] : []), act('Hex', 'hex', () => K.launch('hex', { name: sel, vault: v })),
           act('Download', 'download', async () => { const f = await v.get(sel); K.download(K.base(sel), f.bytes, f.meta.mime); }),
           act('History', 'history', () => showHistory(v, sel)), act('Copy to…', 'copy', () => copyTo(v, sel)),
           act('Rename', 'text', async () => { const n = await K.ui.prompt('Rename', 'New name (use / for folders)', sel); if (n && n !== sel) await v.rename(sel, n); }),

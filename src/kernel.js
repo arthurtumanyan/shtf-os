@@ -128,7 +128,8 @@ const SHTF = (() => {
   K.registerApp = a => K.apps.set(a.id, a);
   K.openers = { txt: 'text', md: 'text', log: 'text', csv: 'text', json: 'text', xml: 'text', css: 'text', js: 'text', html: 'text', htm: 'text', wdoc: 'writer', eml: 'mail', mbox: 'mail',
     png: 'images', jpg: 'images', jpeg: 'images', gif: 'images', webp: 'images', bmp: 'images', svg: 'images', ico: 'images', avif: 'images',
-    mp3: 'player', wav: 'player', ogg: 'player', oga: 'player', m4a: 'player', flac: 'player', opus: 'player', aac: 'player', bas: 'basic' };
+    mp3: 'player', wav: 'player', ogg: 'player', oga: 'player', m4a: 'player', flac: 'player', opus: 'player', aac: 'player', bas: 'run' };
+  K.assoc = {};   // the person's own "always open .ext with" choices; kept inside the vault (System/associations.json)
   K.launch = (id, args) => {
     const app = K.apps.get(id); if (!app) return null;
     if (app.single) {
@@ -138,7 +139,8 @@ const SHTF = (() => {
     return app.open(args || {});
   };
   K.openFile = (name, vault) => {
-    const app = K.openers[K.ext(name)];
+    const e = K.ext(name), mine = K.assoc[e];
+    const app = mine && K.apps.has(mine) ? mine : K.openers[e];
     vault = vault || K.mount.active();
     if (app) return K.launch(app, { name, vault });
     return K.launch('hex', { name, vault });
