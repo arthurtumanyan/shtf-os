@@ -74,6 +74,9 @@ Tests: `test/t1..t7` (Playwright + Chrome). t7 needs a local ws server (see test
 - **BASIC**: line-numbered interpreter (PRINT/INPUT/IF-THEN-ELSE/FOR/GOSUB/DATA/arrays/string functions, LOC$()). Sandboxed: it can only compute and print. Stop always works.
 - **Locator**: Maidenhead <-> lat/lon, distance & bearing, UK OS grid, position from browser location, serial NMEA GPS (Web Serial) or NMEA over WebSocket; "Set clock from GPS"; "Log position" appends to Logs/positions.csv in the vault.
 
+## v0.6.5 additions
+- Authenticator: **Import...** for Google Authenticator exports (`otpauth-migration://`), lists of `otpauth://totp` links and Aegis plain JSON. Shows what it found before adding, skips duplicates, HOTP and MD5 accounts, and reads a QR image where the browser supports it.
+
 ## v0.6.4 additions
 - Unlock failures (wrong passphrase, damaged record, wrong recovery key) now leave no key in memory; locking clears the key and decrypted details.
 - Key material derived from the passphrase is overwritten after use; the passphrase fields are emptied after the dialog closes.

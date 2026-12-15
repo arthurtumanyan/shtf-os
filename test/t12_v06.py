@@ -71,7 +71,7 @@ async def main():
         await pg.get_by_role('dialog').get_by_role('button',name='Send').click(); await until(pg,"document.body.innerText.includes('Sent via MOCK1')")
         chk('message packet received by server exactly as built', rx()==['M0RWV-7>APZSHT,TCPIP*::M0ABC-1  :Test from SHTF OS{7'], rx())
         lg=open('/tmp/aprs_login.log').read()
-        chk('login line: callsign, computed passcode, app name, no filter for send', 'user M0RWV-7 pass '+str(await pg.evaluate("__K.aprs.passcode('M0RWV-7')"))+' vers SHTF-OS 0.6.4' in lg and 'filter' not in lg, lg)
+        chk('login line: callsign, computed passcode, app name, no filter for send', 'user M0RWV-7 pass '+str(await pg.evaluate("__K.aprs.passcode('M0RWV-7')"))+' vers SHTF-OS 0.6.5' in lg and 'filter' not in lg, lg)
         chk('message counter advanced and sent list updated', (await pg.evaluate('__K.settings.aprs.n'))==8 and 'sent #7' in (await pg.evaluate("document.querySelector('.win .locbody').innerText")))
         # cancel path
         n0=len(rx()); await pg.get_by_role('button',name='Send message').click(); await pg.wait_for_timeout(300)
