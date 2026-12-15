@@ -8,6 +8,8 @@ Locator, Weather, APRS, Clock, Authenticator, System). No third-party code. ~300
 
 <img src="shtf_screenshot.jpg" alt="SHTF OS desktop" width="100%">
 
+[User guide](docs/USER_GUIDE.md) · [Security policy](SECURITY.md) · [Releases](../../releases)
+
 ## Use
 Open `dist/shtf-os.html` in Chrome / Edge (best) or Firefox / Safari. Compare the fingerprint on the
 boot screen with the one you recorded (`dist/shtf-os.sha256`), click Boot.
