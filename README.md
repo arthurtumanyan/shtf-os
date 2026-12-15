@@ -74,6 +74,13 @@ Tests: `test/t1..t7` (Playwright + Chrome). t7 needs a local ws server (see test
 - **BASIC**: line-numbered interpreter (PRINT/INPUT/IF-THEN-ELSE/FOR/GOSUB/DATA/arrays/string functions, LOC$()). Sandboxed: it can only compute and print. Stop always works.
 - **Locator**: Maidenhead <-> lat/lon, distance & bearing, UK OS grid, position from browser location, serial NMEA GPS (Web Serial) or NMEA over WebSocket; "Set clock from GPS"; "Log position" appends to Logs/positions.csv in the vault.
 
+## v0.6.4 additions
+- Unlock failures (wrong passphrase, damaged record, wrong recovery key) now leave no key in memory; locking clears the key and decrypted details.
+- Key material derived from the passphrase is overwritten after use; the passphrase fields are emptied after the dialog closes.
+- Vault headers are range-checked (key-derivation iterations and required fields) before use.
+- Recovery shares from different sets, or with invalid values, are refused.
+- New option: lock vaults when the tab has been hidden for 30 seconds (off by default).
+
 ## v0.6 additions
 - **APRS** app (needs internet, user-initiated): send messages to other callsigns and compact (compressed) position beacons, poll for messages addressed to your callsign, and decode pasted packets. Connects to an APRS-IS server over WebSocket (default `wss://ametx.com:8888`); the APRS-IS passcode is calculated from your callsign. Every send shows the exact packet and needs confirmation; sending needs a licensed callsign that is yours. Auto-poll is off by default. Only servers in the signed Content-Security-Policy work; add one with `--aprs-server=wss://HOST:PORT` (the `--net` build allows any ws/wss host). APRS packets are public.
 - Fix: stray "null" in the Vault status bar.
