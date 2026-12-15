@@ -1,6 +1,6 @@
 # SHTF OS User Guide
 
-**Version 0.6.4** · © 2026 Scot D Forshaw · Apache-2.0 · Toridion
+**Version 0.6.5** · © 2026 Scot D Forshaw · Apache-2.0 · Toridion
 
 SHTF OS is a small, signed, self-contained "operating system" that runs in a web browser. It is one HTML file. You open it, check that it is genuine, unlock an encrypted vault, and work with a set of built-in apps. It is designed for the day your normal computer, network or cloud account is gone: ransomware, fire, theft, a hack.
 
@@ -229,6 +229,16 @@ Shows the time and lets you correct it, which matters for one-time codes when th
 ![Authenticator](images/auth.png)
 
 Generates one-time codes (TOTP and HOTP) for two-factor sign-in. Add an account with a service name, account name and Base32 secret, or import an `otpauth://totp` link. Secrets are stored encrypted in the vault at `System/authenticator.json`. Keep your secrets here as a backup so that losing a phone does not lock you out of accounts.
+
+**Importing your existing accounts.** Choose **Import...** to bring in many accounts at once. You can paste:
+
+- Google Authenticator's export: in that app choose Transfer accounts, then Export, and read the QR code with a QR reader app. Paste the text it shows (it starts with `otpauth-migration://`). A large export is split into several QR codes, so paste all of them.
+- A list of `otpauth://totp/...` links, one per line.
+- An Aegis plain-text JSON export.
+
+The window lists what it found before anything is added. Accounts already present are not duplicated. Counter-based (HOTP) accounts, MD5 accounts and encrypted exports are skipped and named. In browsers that support it, **Read QR image...** reads the QR code from a screenshot or photo.
+
+Check one imported code against your phone, then save the vault. The export links contain your secrets in the clear, so delete the QR screenshots, notes and messages afterwards.
 
 ### 6.14 System
 
