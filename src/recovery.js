@@ -47,7 +47,10 @@
     async parseShare(s) { const body = await unpack(unb32(s.toUpperCase().replace(/[\s-]/g, '').replace(/^SHTFSH1/, '')), 2, 35); return { t: body[0], n: body[1], x: body[2], y: body.slice(3, 35) }; },
     async combine(strs) {
       const sh = []; for (const s of strs) sh.push(await R.parseShare(s));
-      const t = sh[0].t; const seen = new Set(sh.map(s => s.x));
+      const t = sh[0].t, n0 = sh[0].n;
+      if (sh.some(s => s.t !== t || s.n !== n0)) throw new Error('These shares are from different sets. Use shares printed together.');
+      if (t < 2 || n0 < t || n0 > 10 || sh.some(s => s.x < 1 || s.x > n0)) throw new Error('A share is damaged or invalid.');
+      const seen = new Set(sh.map(s => s.x));
       if (seen.size !== sh.length) throw new Error('The same share was entered twice.');
       if (sh.length < t) throw new Error(`Need ${t} shares, have ${sh.length}.`);
       const use = sh.slice(0, t), out = new Uint8Array(32);

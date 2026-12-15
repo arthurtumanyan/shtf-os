@@ -1,6 +1,6 @@
 # SHTF OS User Guide
 
-**Version 0.6.3** · © 2026 Scot D Forshaw · Apache-2.0 · Toridion
+**Version 0.6.4** · © 2026 Scot D Forshaw · Apache-2.0 · Toridion
 
 SHTF OS is a small, signed, self-contained "operating system" that runs in a web browser. It is one HTML file. You open it, check that it is genuine, unlock an encrypted vault, and work with a set of built-in apps. It is designed for the day your normal computer, network or cloud account is gone: ransomware, fire, theft, a hack.
 
@@ -107,7 +107,8 @@ The status bar shows the file name, number of files, whether there are unsaved c
 - **Save** writes the vault. Unsaved changes are marked in the status bar.
 - **Auto-save** (Quick settings, "Auto-save vaults bound to a file") saves every few seconds for vaults that have a file handle (Chrome and Edge).
 - **Auto-lock** locks all vaults after inactivity. Choose Never, 5, 15 or 60 minutes in Quick settings. The default is 15 minutes. Mouse clicks and key presses reset the timer.
-- Both settings are stored inside the vault itself (`System/settings.json`).
+- **Lock when the tab is hidden** (Quick settings, off by default) locks all vaults if the tab stays hidden for 30 seconds.
+- These settings are stored inside the vault itself (`System/settings.json`).
 
 ### 5.6 Recovery keys
 
@@ -121,7 +122,17 @@ The recovery key is the vault key itself, written as text. Anyone who holds it c
 
 **Change keys…** runs a wizard that writes a **new** vault with a new salt and new key. The old vault file is not changed and can still be opened with the old passphrase and keys. After re-keying, securely destroy the old file and any old recovery keys.
 
-### 5.8 Compact
+### 5.8 Layering vaults
+
+A vault file can be stored inside another vault. Each inner vault keeps its own passphrase and key, so one leaked key exposes only that vault.
+
+1. Create the inner vaults and save them.
+2. Open the outer vault and use **Add files...** to add the inner `.shtfvault` files. Save the outer vault.
+3. To use an inner vault, select it in the outer vault and choose **Download**, then **Mount...** it with its own passphrase.
+
+Layering helps most when different people hold the passphrases. Opening every layer on the same computer exposes every passphrase to anything watching that computer.
+
+### 5.9 Compact
 
 **Compact** creates a copy containing only the newest version of each file. The original stays untouched with its full history. The copy has a new chain head.
 
@@ -245,6 +256,7 @@ Settings are saved in the unlocked vault, so they follow the vault to another ma
 **What it does not protect against.**
 
 - A compromised computer. Malware that watches the keyboard or screen can capture the passphrase and the data. Use a computer you trust.
+- Keys in memory. The browser cannot guarantee that memory is wiped. Locking clears the key and decrypted details, but restart the browser after a sensitive session.
 - A weak passphrase. Anyone with a copy of the vault can try guesses offline. Use a long passphrase.
 - A forgotten passphrase with no recovery key. The data cannot be recovered.
 - Old copies. After a re-key, the old vault still opens with the old keys.

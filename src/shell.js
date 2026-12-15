@@ -5,7 +5,7 @@
 (() => {
   const K = SHTF, { h } = K, F = K.vaultFlows;
   const SETFILE = 'System/settings.json';
-  K.settings = { autoLockMin: 15, wallpaper: 'highlands', autoSave: true, weather: null, aprs: null };
+  K.settings = { autoLockMin: 15, lockOnHide: false, wallpaper: 'highlands', autoSave: true, weather: null, aprs: null };
 
   K.onStart(() => {
     const os = document.getElementById('os');
@@ -24,7 +24,7 @@
     // ---------------------------------------------------------------- settings (kept inside the vault, never in browser storage)
     const saveSettings = async () => {
       const v = K.mount.active(); if (v.state !== 'open') return;
-      try { await v.put(SETFILE, K.utf8(JSON.stringify({ theme: K.theme.mode, wallpaper: K.settings.wallpaper, autoLockMin: K.settings.autoLockMin, autoSave: K.settings.autoSave, weather: K.settings.weather, aprs: K.settings.aprs })), 'application/json'); } catch (e) { /* ignore */ }
+      try { await v.put(SETFILE, K.utf8(JSON.stringify({ theme: K.theme.mode, wallpaper: K.settings.wallpaper, autoLockMin: K.settings.autoLockMin, lockOnHide: K.settings.lockOnHide, autoSave: K.settings.autoSave, weather: K.settings.weather, aprs: K.settings.aprs })), 'application/json'); } catch (e) { /* ignore */ }
     };
     K.saveSettings = saveSettings;
     const setTheme = m => { K.theme.set(m); saveSettings(); };
@@ -35,7 +35,7 @@
       if (!v.has(SETFILE)) return;
       try {
         const s = JSON.parse(K.unutf8((await v.get(SETFILE)).bytes));
-        if (s.theme) K.theme.set(s.theme); if (s.wallpaper) K.settings.wallpaper = s.wallpaper; if (s.autoLockMin != null) K.settings.autoLockMin = s.autoLockMin; if (s.autoSave != null) K.settings.autoSave = !!s.autoSave; if (s.weather && typeof s.weather === 'object') K.settings.weather = s.weather; if (s.aprs && typeof s.aprs === 'object') K.settings.aprs = s.aprs;
+        if (s.theme) K.theme.set(s.theme); if (s.wallpaper) K.settings.wallpaper = s.wallpaper; if (s.autoLockMin != null) K.settings.autoLockMin = s.autoLockMin; if (s.lockOnHide != null) K.settings.lockOnHide = !!s.lockOnHide; if (s.autoSave != null) K.settings.autoSave = !!s.autoSave; if (s.weather && typeof s.weather === 'object') K.settings.weather = s.weather; if (s.aprs && typeof s.aprs === 'object') K.settings.aprs = s.aprs;
         paintWall(); K.emit('settings');
       } catch (e) { /* ignore */ }
     });
@@ -193,6 +193,7 @@
           h('label', { class: 'chk', style: { padding: '4px 10px' } }, h('input', { type: 'checkbox', checked: K.settings.autoSave, onchange: e => { K.settings.autoSave = e.target.checked; saveSettings(); } }), 'Auto-save vaults bound to a file'),
           h('div', { class: 'mut', style: { fontSize: '11px', padding: '0 10px 6px' } }, 'Chrome/Edge only. A vault is bound to its file after the first manual Save (or when opened from disk). Otherwise unsaved changes are marked • in the dock.')),
         h('div', { class: 'grp' }, h('h5', null, 'Security'), h('div', { class: 'row' }, h('span', { class: 'mut' }, 'Auto-lock after idle'), h('span', { class: 'sp' }), lock),
+          h('label', { class: 'chk', style: { padding: '4px 10px' } }, h('input', { type: 'checkbox', checked: K.settings.lockOnHide, onchange: e => { K.settings.lockOnHide = e.target.checked; saveSettings(); } }), 'Lock vaults when this tab is hidden for 30 s'),
           h('button', { class: 'pi', onclick: () => { K.mount.lockAll(); K.ui.toast('All vaults locked'); closePop(); } }, h('span', { class: 'mi' }, K.icon('lock', 18)), 'Lock all vaults now')),
         h('div', { class: 'grp' }, h('h5', null, 'System'),
           h('button', { class: 'pi', onclick: () => { closePop(); K.launch('clock'); } }, h('span', { class: 'mi' }, K.icon('clock', 18)), 'Time & sync', h('small', null, K.time.source)),
@@ -251,6 +252,12 @@
       const m = K.settings.autoLockMin;
       if (m > 0 && K.vaults.some(v => v.state === 'open') && Date.now() - last > m * 60000) { K.mount.lockAll(); K.ui.toast('Vaults auto-locked after ' + m + ' min idle', 'warn'); }
     }, 5000);
+
+    let hideT = null;
+    document.addEventListener('visibilitychange', () => {
+      clearTimeout(hideT);
+      if (document.hidden && K.settings.lockOnHide) hideT = setTimeout(() => { if (document.hidden && K.vaults.some(v => v.state === 'open')) { K.mount.lockAll(); K.ui.toast('Vaults locked: tab was hidden', 'warn'); } }, 30000);
+    });
 
     K.launch('files');
   });

@@ -265,8 +265,10 @@ const SHTF = (() => {
         },
       }],
     });
+    const val = r === true ? a.value : null;
+    a.value = ''; if (b) b.value = '';
     if (r === '__alt') return { alt: true };
-    return r ? a.value : null;
+    return r ? val : null;
   };
   ui.pick = (title, items) => {
     const api = {}, box = h('div', { class: 'pick' });

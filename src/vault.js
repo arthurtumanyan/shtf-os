@@ -57,7 +57,7 @@ Tip: keep a second copy of this vault + this OS file on media that is not always
     return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter }, km, 256));
   }
   const keyFromRaw = raw => crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
-  const derive = async (pass, salt, iter) => keyFromRaw(await deriveRaw(pass, salt, iter));
+  const derive = async (pass, salt, iter) => { const raw = await deriveRaw(pass, salt, iter); try { return await keyFromRaw(raw); } finally { raw.fill(0); } };
   const seal = async (key, pt, ad) => { const iv = rnd(12); return { iv, ct: new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: ad }, key, pt)) }; };
   const unseal = async (key, iv, ct, ad) => new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: ad }, key, ct));
   function parseRec(r) {
@@ -91,6 +91,8 @@ Tip: keep a second copy of this vault + this OS file on media that is not always
       if (bytes.length < 16 || !eq(bytes.subarray(0, 8), MAGIC)) throw new Error('Not an SHTF vault file.');
       const hlen = rd32(bytes, 8), hdrBytes = bytes.slice(12, 12 + hlen), hdr = JSON.parse(unutf8(hdrBytes));
       if (hdr.v !== 1) throw new Error('Unsupported vault version ' + hdr.v);
+      if (!Number.isInteger(hdr.iter) || hdr.iter < 100000 || hdr.iter > 20000000) throw new Error('Vault header has an unsafe key-derivation setting (' + hdr.iter + ').');
+      if (hdr.kdf !== 'PBKDF2-SHA256' || !hdr.salt || !hdr.check || !hdr.check.iv || !hdr.check.ct) throw new Error('Vault header is incomplete or damaged.');
       let off = 12 + hlen, expected = await sha256(hdrBytes);
       const hdrHash = hex(expected), recs = [];
       while (off < bytes.length) {
@@ -112,7 +114,7 @@ Tip: keep a second copy of this vault + this OS file on media that is not always
       const key = await derive(pass, unb64(V.hdr.salt), V.hdr.iter);
       try { await unseal(key, unb64(V.hdr.check.iv), unb64(V.hdr.check.ct), utf8('hdr')); } catch { throw new Error('Wrong passphrase.'); }
       V.key = key;
-      for (const r of V.recs) await decMeta(r);
+      try { for (const r of V.recs) await decMeta(r); } catch (e) { V.key = null; V.recs.forEach(r => { r.meta = null; }); throw e; }
       V.state = 'open'; emit();
     };
     const checkKey = async key => { try { await unseal(key, unb64(V.hdr.check.iv), unb64(V.hdr.check.ct), utf8('hdr')); return true; } catch { return false; } };
@@ -120,7 +122,9 @@ Tip: keep a second copy of this vault + this OS file on media that is not always
     V.unlockWithKey = async raw => {
       const key = await keyFromRaw(raw);
       if (!(await checkKey(key))) throw new Error('That recovery key does not belong to this vault.');
-      V.key = key; for (const r of V.recs) await decMeta(r); V.state = 'open'; emit();
+      V.key = key;
+      try { for (const r of V.recs) await decMeta(r); } catch (e) { V.key = null; V.recs.forEach(r => { r.meta = null; }); throw e; }
+      V.state = 'open'; emit();
     };
     // re-derive the raw key from the passphrase (never kept in memory) so it can be printed as a recovery key
     V.rawKey = async pass => {
@@ -128,7 +132,7 @@ Tip: keep a second copy of this vault + this OS file on media that is not always
       if (!(await checkKey(await keyFromRaw(raw)))) throw new Error('Wrong passphrase.');
       return raw;
     };
-    V.lock = () => { if (V.state !== 'open') return; V.key = null; V.recs.forEach(r => { r.meta = null; }); V.state = 'locked'; emit(); };
+    V.lock = () => { V.key = null; if (V.state !== 'open') return; V.recs.forEach(r => { r.meta = null; }); V.state = 'locked'; emit(); };
 
     const index = () => { const m = new Map(); for (const r of V.recs) { const n = r.meta.name; if (!m.has(n)) m.set(n, []); m.get(n).push(r); } return m; };
     V.list = () => {
@@ -273,7 +277,7 @@ Tip: keep a second copy of this vault + this OS file on media that is not always
       title: 'Unlock with recovery key', width: 520, cancelValue: null,
       content: h('div', null, h('div', { class: 'mut', style: { marginBottom: '8px' } }, 'Paste the recovery key, or enough shares to rebuild it (2 or more, one per line).'), ta, err),
       buttons: [{ label: 'Cancel', value: null }, { label: 'Unlock', value: true, primary: true, validate: async () => {
-        try { ta._raw = await K.recovery.parseAny(ta.value); await v.unlockWithKey(ta._raw); return true; } catch (e) { err.textContent = e.message; return false; }
+        try { ta._raw = await K.recovery.parseAny(ta.value); await v.unlockWithKey(ta._raw); return true; } catch (e) { err.textContent = e.message; return false; } finally { if (ta._raw) ta._raw.fill(0); ta._raw = null; }
       } }],
     });
     if (raw) K.ui.toast('Unlocked with recovery key', 'ok');
