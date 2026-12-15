@@ -74,6 +74,14 @@ Tests: `test/t1..t7` (Playwright + Chrome). t7 needs a local ws server (see test
 - **BASIC**: line-numbered interpreter (PRINT/INPUT/IF-THEN-ELSE/FOR/GOSUB/DATA/arrays/string functions, LOC$()). Sandboxed: it can only compute and print. Stop always works.
 - **Locator**: Maidenhead <-> lat/lon, distance & bearing, UK OS grid, position from browser location, serial NMEA GPS (Web Serial) or NMEA over WebSocket; "Set clock from GPS"; "Log position" appends to Logs/positions.csv in the vault.
 
+## v0.7.0 additions
+- **Archive** app: open zip, tar, tar.gz and gz files and extract into the open vault only. Path traversal, links, password-protected entries and the `System/` folder are refused; size limits and CRC checks apply. No library: uses the browser's built-in decompression.
+- **Open with...** and remembered file associations (stored in the vault). **Tools** launcher for `.bas` scripts in a `Tools/` folder.
+- **Text** app is now a code editor: colouring for HTML, PHP, Python, JS, JSON, shell, CSS and BASIC, line numbers, Find, Tab indent.
+- **BASIC**: WHILE/WEND, DO/LOOP, EXIT, DEF FN, SWAP, XOR, PRINT USING, LINE INPUT, DATE$/TIME$, INKEY$, labels for unnumbered programs, RENUMBER, RUN/CHAIN; graphics (SCREEN, PSET, LINE, RECT, CIRCLE, PAINT, RGB), sound (BEEP, SOUND, PLAY), LOADIMG/SAVEIMG, vault file I/O (never the System folder), serial ports (Web Serial, Chrome/Edge).
+- **BASIC Runner**: double-click a `.bas` file to run it standalone with output and canvas, no editor.
+- Authenticator QR image reading needs Chrome or Edge.
+
 ## v0.6.5 additions
 - Authenticator: **Import...** for Google Authenticator exports (`otpauth-migration://`), lists of `otpauth://totp` links and Aegis plain JSON. Shows what it found before adding, skips duplicates, HOTP and MD5 accounts, and reads a QR image where the browser supports it.
 

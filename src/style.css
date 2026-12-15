@@ -228,3 +228,12 @@ textarea.ed{flex:1;width:100%;border:0;resize:none;padding:12px 14px;background:
 .wxset{margin-top:14px;font-size:13px}.wxset summary{cursor:pointer;color:var(--mut)}
 .bootcopy{color:var(--mut);font-size:12px;margin:-8px 0 12px}
 .aboutc{font-size:13px;line-height:1.6}
+/* code editor (Text app) */
+.codewrap{display:flex;flex:1;min-width:0;min-height:0}
+.codearea{position:relative;flex:1;min-width:0;display:flex}
+.codewrap .gut,.codewrap pre.hl{display:none}
+.codewrap.on .gut{display:block;padding:12px 8px 12px 10px;min-width:40px;text-align:right;color:var(--mut);background:var(--bg2);border-right:1px solid var(--line);font:13px/20px ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;white-space:pre;overflow:hidden;user-select:none}
+.codewrap.on pre.hl{display:block;position:absolute;inset:0;margin:0;padding:12px 14px;font:13px/20px ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;white-space:pre;overflow:hidden;pointer-events:none;color:var(--fg);tab-size:2;background:var(--inset)}
+.codewrap.on textarea.ed{position:relative;z-index:1;background:transparent;color:transparent;caret-color:var(--fg);white-space:pre;overflow:auto;font:13px/20px ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;tab-size:2}
+.hl-c{color:var(--mut);font-style:italic}.hl-s{color:var(--c2)}.hl-n{color:var(--c3)}.hl-l{color:var(--c3)}.hl-k{color:var(--c5)}.hl-t{color:var(--c4)}.hl-a{color:var(--c6)}.hl-v{color:var(--c6)}
+.basiccv{display:none;image-rendering:pixelated;background:#000;max-width:100%;margin-bottom:6px;border:1px solid var(--line)}

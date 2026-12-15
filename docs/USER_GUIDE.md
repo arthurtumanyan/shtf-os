@@ -1,6 +1,6 @@
 # SHTF OS User Guide
 
-**Version 0.6.5** · © 2026 Scot D Forshaw · Apache-2.0 · Toridion
+**Version 0.7.0** · © 2026 Scot D Forshaw · Apache-2.0 · Toridion
 
 SHTF OS is a small, signed, self-contained "operating system" that runs in a web browser. It is one HTML file. You open it, check that it is genuine, unlock an encrypted vault, and work with a set of built-in apps. It is designed for the day your normal computer, network or cloud account is gone: ransomware, fire, theft, a hack.
 
@@ -142,7 +142,7 @@ Layering helps most when different people hold the passphrases. Opening every la
 
 ![Text editor](images/text.png)
 
-A plain text and HTML editor. Toolbar: **Open, Save, Save as, Download, Preview, Wrap**. HTML, HTM and SVG files preview automatically in a sandbox with scripts disabled. The Tab key inserts two spaces.
+A text and code editor. Toolbar: **Open, Save, Save as, Download, Preview, Wrap, Find**. Files with a code extension (HTML, PHP, Python, JavaScript, JSON, shell, CSS, BASIC) are coloured and show line numbers. **Wrap** switches to plain wrapped text. **Ctrl/Cmd+F** opens Find (Enter for next, Shift+Enter for previous). Tab and Shift+Tab indent and outdent the selected lines, and Enter keeps the indentation. HTML, HTM and SVG files preview in a sandbox with scripts disabled.
 
 ### 6.2 Writer
 
@@ -187,7 +187,23 @@ An audio player. **Open** a file or **Refresh** the playlist built from audio fi
 
 ### 6.8 BASIC
 
-A line-numbered BASIC interpreter. Toolbar: **Open, Save, Save as, Clear output, Help, Run, Stop**. Programs save as `.bas`. Click **Help** for the language reference.
+A BASIC interpreter and editor. Toolbar: **Open, Save, Save as, Renumber, Clear output, Help, Run, Stop**. Programs save as `.bas`. Click **Help** for the language reference.
+
+Programs can be numbered (`10 PRINT "HI"`) or unnumbered with labels (`start:` ... `GOTO start`). Do not mix the two. Label names cannot be BASIC words such as LOOP.
+
+**Language.** PRINT, PRINT USING, INPUT, LINE INPUT, IF/THEN/ELSE, FOR/NEXT, WHILE/WEND, DO/LOOP (WHILE or UNTIL), EXIT, GOSUB, ON, DATA/READ, DIM, DEF FN, SWAP, XOR, `&H` hex, `'` comments, string and maths functions, DATE$, TIME$, INKEY$, RUN and CHAIN.
+
+**Graphics.** `SCREEN w,h` (up to 1024 x 768) shows a canvas above the text. COLOR, GCLS, PSET, LINE, RECT, CIRCLE, PAINT, GETPIXEL, RGB, SCRW, SCRH, MOUSEX, MOUSEY, MOUSEB. Colours 0 to 15 are the standard palette; larger values come from `RGB(r,g,b)`.
+
+**Sound.** BEEP, `SOUND freq,ms`, `PLAY "T120 O4 L4 C D E"`.
+
+**Images.** `LOADIMG "pics/a.png",x,y,w,h` draws an image from the vault onto the canvas. `SAVEIMG "name"` saves the canvas as a PNG.
+
+**Files.** `OPEN "name" FOR INPUT|OUTPUT|APPEND AS #1`, PRINT #, INPUT #, LINE INPUT #, EOF, CLOSE, KILL, FILES, EXISTS. A program can only reach the vault it was opened from, and never the System folder or anything outside the vault.
+
+**Serial (Chrome and Edge).** `OPEN "serial:115200" AS #1` asks you to pick a USB serial port, then PRINT #1 sends and INPUT #1 or RECV$(1) receives. Add `:cr`, `:lf` or `:crlf` to set the line ending. There is no network access from BASIC.
+
+**Running programs on their own.** Double-click a `.bas` file and it opens in the **BASIC Runner**, a window with the program's output and canvas but no editor. Use **Edit** in the Runner, or **Open with...** in Files, to change the program.
 
 ### 6.9 Locator
 
@@ -236,7 +252,7 @@ Generates one-time codes (TOTP and HOTP) for two-factor sign-in. Add an account 
 - A list of `otpauth://totp/...` links, one per line.
 - An Aegis plain-text JSON export.
 
-The window lists what it found before anything is added. Accounts already present are not duplicated. Counter-based (HOTP) accounts, MD5 accounts and encrypted exports are skipped and named. In browsers that support it, **Read QR image...** reads the QR code from a screenshot or photo.
+The window lists what it found before anything is added. Accounts already present are not duplicated. Counter-based (HOTP) accounts, MD5 accounts and encrypted exports are skipped and named. **Read QR image...** reads the QR code from a screenshot or photo. This needs Chrome or Edge; in Safari and Firefox paste the link instead.
 
 Check one imported code against your phone, then save the vault. The export links contain your secrets in the clear, so delete the QR screenshots, notes and messages afterwards.
 
@@ -245,6 +261,18 @@ Check one imported code against your phone, then save the vault. The export link
 ![System app](images/system.png)
 
 Shows the integrity card: version, author, bundle fingerprint, publisher key, signature status, and the network origins the build may contact. **Re-verify running code** repeats the integrity checks on demand. It also shows the Content Security Policy and module hashes, and explains what the system does and does not protect against.
+
+### 6.15 Archive
+
+Opens zip, tar, tar.gz (tgz) and gz files from the vault. The window lists the contents; tick files and choose **Extract checked...**, or **Extract all...**, and name a folder. Files are written into the vault only, never to the computer's disk or the running system.
+
+Not extracted: names that point outside the folder (`../`), links and special files, password-protected zip entries, and anything inside a top-level `System` folder. Limits: 20,000 entries, 300 MB in total, 200 MB per file. Zip files are checked against their stored checksums.
+
+### 6.16 Tools and Open with
+
+**Tools** lists the `.bas` files in a `Tools/` folder of any open vault. Select one and choose **Run** (or double-click) to run it in the BASIC Runner, **Edit** to change it, **New...** to start one. Copy a script into `Tools/` in a vault and it appears here whenever that vault is mounted.
+
+**Open with...** (in Files) chooses which app opens the selected file. Choose "Always open .ext files with" to remember it. The choice is stored in the vault, in `System/associations.json`.
 
 ## 7. Settings
 
