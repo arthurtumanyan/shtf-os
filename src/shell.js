@@ -12,9 +12,9 @@
     ['Files and documents', ['files', 'text', 'writer', 'archive', 'hex', 'images']],
     ['Organise', ['calendar', 'contacts', 'checklist']],
     ['Communications', ['mail', 'aprs', 'terminal']],
-    ['Media', ['player']],
+    ['Media', ['camera', 'player']],
     ['Programming', ['basic', 'run', 'tools']],
-    ['Field', ['locator', 'weather', 'clock']],
+    ['Field', ['locator', 'map', 'weather', 'clock']],
     ['Security and system', ['auth', 'system']],
   ];
 

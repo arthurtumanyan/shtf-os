@@ -73,6 +73,8 @@ const SHTF = (() => {
     eject: [['path', { d: 'M12 5l7 9H5z' }], ['path', { d: 'M5 19h14' }]],
     image: [['rect', { x: 3, y: 4, width: 18, height: 16, rx: 2 }], ['circle', { cx: 9, cy: 10, r: 1.6 }], ['path', { d: 'M21 16l-5-5-8 8' }]],
     chevron: [['path', { d: 'M6 9l6 6 6-6' }]],
+    map: [['path', { d: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z' }], ['path', { d: 'M9 4v14M15 6v14' }]],
+    camera: [['path', { d: 'M4 8h3l2-3h6l2 3h3v11H4z' }], ['circle', { cx: 12, cy: 13, r: 3.5 }]],
     cal: [['rect', { x: 3, y: 5, width: 18, height: 16, rx: 2 }], ['path', { d: 'M3 10h18M8 3v4M16 3v4' }]],
     user: [['circle', { cx: 12, cy: 8, r: 4 }], ['path', { d: 'M4 21c0-4 4-6 8-6s8 2 8 6' }]],
     list: [['path', { d: 'M9 6h12M9 12h12M9 18h12' }], ['path', { d: 'M3 6l1 1 2-2M3 12l1 1 2-2M3 18l1 1 2-2' }]],

@@ -133,7 +133,7 @@
       };
       // tabs
       const panes = { Clock: clockPane, Stopwatch: swPane, Timer: tmPane, Alarm: alPane }, tabBtns = {};
-      const show = n => { for (const k in panes) { panes[k].style.display = k === n ? '' : 'none'; tabBtns[k].classList.toggle('on', k === n); } };
+      const show = n => { for (const k in panes) { panes[k].style.display = k === n ? '' : 'none'; tabBtns[k].classList.toggle('pri', k === n); } };
       const tabs = h('div', { class: 'tabs', role: 'tablist' }, ...Object.keys(panes).map(k => (tabBtns[k] = h('button', { class: 'btn sm', role: 'tab', onclick: () => show(k) }, k))));
       win.body.append(h('div', { style: { display: 'flex', flexDirection: 'column', height: '100%' } }, tabs, h('div', { class: 'scroll', style: { flex: 1 } }, clockPane, swPane, tmPane, alPane)));
       show('Clock'); tmShow(); alDraw();

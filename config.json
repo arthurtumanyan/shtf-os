@@ -1,6 +1,6 @@
 {
   "name": "SHTF OS",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "built": "2026-12-16",
   "timeSources": [
     {
@@ -38,6 +38,8 @@
     "apps/player",
     "apps/basic",
     "apps/locator",
+    "apps/map",
+    "apps/camera",
     "apps/weather",
     "apps/aprs",
     "apps/clock",
