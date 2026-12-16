@@ -1,7 +1,7 @@
 {
   "name": "SHTF OS",
-  "version": "0.7.0",
-  "built": "2026-12-15",
+  "version": "0.8.0",
+  "built": "2026-12-16",
   "timeSources": [
     {
       "url": "https://worldtimeapi.org/api/timezone/Etc/UTC",
@@ -21,6 +21,7 @@
     "recovery",
     "vault",
     "wallpaper",
+    "search",
     "shell",
     "apps/files",
     "apps/text",
@@ -31,6 +32,9 @@
     "apps/images",
     "apps/archive",
     "apps/tools",
+    "apps/checklist",
+    "apps/contacts",
+    "apps/calendar",
     "apps/player",
     "apps/basic",
     "apps/locator",
@@ -55,7 +59,7 @@
     ]
   },
   "author": "Scot D Forshaw",
-  "copyright": "© 2026 Scot D Forshaw",
+  "copyright": "\u00a9 2026 Scot D Forshaw",
   "license": "Apache-2.0",
   "aprs": {
     "servers": [

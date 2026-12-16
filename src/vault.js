@@ -14,6 +14,15 @@
   const K = SHTF, { h, cat, sha256, hex, utf8, unutf8, b64, unb64 } = K;
   const MAGIC = utf8('SHTFVLT1');
   const ITER = 600000;
+  // Download fallback only (browsers that cannot write back to the opened file): strip repeats such as
+  // ".shtfvault-9.shtfvault-2", " copy", " (3)" and old time stamps, then add a fresh time stamp so copies sort by date.
+  K.downloadName = n => {
+    let b = String(n || 'vault'), p;
+    do { p = b; b = b.replace(/\.shtfvault(-\d+)*/gi, '').replace(/-\d{4}-\d{2}-\d{2}-\d{4}$/, '').replace(/ copy( \d+)?$/i, '').replace(/ \(\d+\)$/, '').trim(); } while (b !== p);
+    if (!b) b = 'vault';
+    const d = new Date(K.time.now()), z = x => String(x).padStart(2, '0');
+    return `${b}-${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}.shtfvault`;
+  };
   const u32 = n => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n); return b; };
   const rd32 = (b, o) => new DataView(b.buffer, b.byteOffset + o, 4).getUint32(0);
   const eq = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -207,7 +216,7 @@ Tip: keep a second copy of this vault + this OS file on media that is not always
           V.handle = hd; V.name = hd.name; V.dirty = false; emit(); return 'file';
         }
       } catch (e) { if (o.silent) return null; if (e && e.name === 'AbortError') return null; console.warn('direct save failed, falling back to download', e); }
-      K.download(fname.endsWith('.shtfvault') ? fname : fname + '.shtfvault', blob);
+      K.download(K.downloadName(fname), blob);
       V.dirty = false; emit(); return 'download';
     };
     V.verify = async () => {

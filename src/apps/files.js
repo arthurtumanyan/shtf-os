@@ -13,6 +13,23 @@
       let sel = null;
       const blobs = new Map();
       const list = h('div', { class: 'scroll' }), status = h('div', { class: 'statusbar' }), bar = h('div', { class: 'toolbar' });
+      // filter box, "inside files" toggle and view menu are created once so typing never loses focus
+      let hits = null, hitTok = 0, hitTimer = 0, byContent = false; const closedDirs = new Set();
+      const filt = h('input', { class: 'inp', placeholder: 'Filter by name…', spellcheck: false, style: { width: '190px', padding: '4px 8px' }, 'aria-label': 'Filter files' });
+      const inside = h('label', { class: 'chk', style: { fontSize: '12px' }, title: 'Also search the text inside text-like files' }, h('input', { type: 'checkbox' }), 'inside files');
+      const viewSel = h('select', { class: 'inp', style: { width: 'auto', padding: '4px 8px' }, title: 'View' }, [['details', 'Details'], ['folders', 'Folders'], ['compact', 'Compact']].map(([v, l]) => h('option', { value: v }, l)));
+      const prefs = () => { K.saveSettings && K.saveSettings(); };
+      const runFilter = () => {
+        clearTimeout(hitTimer); hits = null; const q = filt.value.trim(), tok = ++hitTok;
+        if (byContent && q.length >= 2) hitTimer = setTimeout(async () => {
+          const v = cur(), r = await K.search.contents(q, 500, () => tok !== hitTok);
+          if (tok === hitTok) { hits = new Map(r.filter(x => x.vault === v).map(x => [x.name, x.snippet])); render(); }
+        }, 250);
+        render();
+      };
+      filt.addEventListener('input', runFilter);
+      inside.querySelector('input').addEventListener('change', e => { byContent = e.target.checked; runFilter(); });
+      viewSel.addEventListener('change', () => { K.settings.fileView = viewSel.value; prefs(); render(); });
       win.body.append(bar, list, status);
       const dropHint = h('div', { class: 'mut', style: { fontSize: '12px' } }, 'Drag files or folders anywhere onto this window to encrypt them into the vault. Drag a row out to your desktop (Chrome/Edge) or use Download.');
 
@@ -115,10 +132,21 @@
           act('History', 'history', () => showHistory(v, sel)), act('Copy to…', 'copy', () => copyTo(v, sel)),
           act('Rename', 'text', async () => { const n = await K.ui.prompt('Rename', 'New name (use / for folders)', sel); if (n && n !== sel) await v.rename(sel, n); }),
           act('Delete', 'trash', async () => { if (await K.ui.confirm(`Delete “${sel}”? Older versions stay in the vault history.`, { ok: 'Delete', danger: true })) await v.del(sel); }, { dng: true }));
-        const tbody = h('tbody');
-        files.forEach(f => {
-          const tr = h('tr', { class: f.name === sel ? 'sel' : '', draggable: true, title: 'Double-click to open · drag out to save a decrypted copy' },
-            h('td', null, f.name), h('td', null, K.fmtSize(f.size)), h('td', null, K.fmtDate(f.mtime)), h('td', null, f.versions > 1 ? f.versions + ' versions' : ''));
+        viewSel.value = K.settings.fileView;
+        const q = filt.value.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
+        const shown = files.filter(f => !words.length || words.every(w => f.name.toLowerCase().includes(w)) || (hits && hits.has(f.name)));
+        const nameCmp = (x, y) => x.name.localeCompare(y.name, undefined, { numeric: true, sensitivity: 'base' });
+        const cmp = (x, y) => {
+          const k = K.settings.fileSort;
+          const r = k === 'size' ? x.size - y.size : k === 'mtime' ? (x.mtime || 0) - (y.mtime || 0) : k === 'type' ? (K.ext(x.name).localeCompare(K.ext(y.name)) || nameCmp(x, y)) : nameCmp(x, y);
+          return r * K.settings.fileDir;
+        };
+        const sorted = [...shown].sort(cmp);
+        const view = K.settings.fileView;
+        const mkRow = (f, label, depth) => {
+          const tr = h('tr', { class: f.name === sel ? 'sel' : '', draggable: true, title: f.name + ' — double-click to open · drag out to save a decrypted copy' },
+            h('td', { style: depth ? { paddingLeft: (10 + depth * 16) + 'px' } : null }, label, hits && hits.has(f.name) ? h('div', { class: 'mut', style: { fontSize: '11px' } }, hits.get(f.name)) : null),
+            h('td', null, K.fmtSize(f.size)), ...(view === 'compact' ? [] : [h('td', null, K.fmtDate(f.mtime)), h('td', null, f.versions > 1 ? f.versions + ' versions' : '')]));
           tr.addEventListener('click', () => { sel = f.name; render(); if (f.size < 64e6) prepare(f.name).catch(() => {}); });
           tr.addEventListener('dblclick', () => K.openFile(f.name, v));
           tr.addEventListener('pointerenter', () => { if (f.size < 64e6) prepare(f.name).catch(() => {}); });
@@ -128,11 +156,35 @@
             e.dataTransfer.setData('DownloadURL', `${b.mime}:${K.base(f.name).replace(/:/g, '_')}:${b.url}`);
             e.dataTransfer.effectAllowed = 'copy';
           });
-          tbody.append(tr);
-        });
-        list.append(rowBar, files.length ? h('table', { class: 'tbl' }, h('thead', null, h('tr', null, ['Name', 'Size', 'Modified', ''].map(t => h('th', null, t)))), tbody)
+          return tr;
+        };
+        const tbody = h('tbody');
+        if (view === 'folders') {
+          const root = { dirs: new Map(), files: [] };
+          for (const f of sorted) { const parts = f.name.split('/'); let n = root; for (const d of parts.slice(0, -1)) { if (!n.dirs.has(d)) n.dirs.set(d, { dirs: new Map(), files: [] }); n = n.dirs.get(d); } n.files.push(f); }
+          const stats = n => { let size = 0, mt = 0, c = 0; n.files.forEach(f => { size += f.size; mt = Math.max(mt, f.mtime || 0); c++; }); n.dirs.forEach(d => { const t = stats(d); size += t.size; mt = Math.max(mt, t.mt); c += t.c; }); n.size = size; n.mt = mt; n.c = c; return n; };
+          stats(root);
+          const walkTree = (n, path, depth) => {
+            const dirs = [...n.dirs].sort((x, y) => { const r = K.settings.fileSort === 'size' ? x[1].size - y[1].size : K.settings.fileSort === 'mtime' ? x[1].mt - y[1].mt : x[0].localeCompare(y[0], undefined, { numeric: true, sensitivity: 'base' }); return r * K.settings.fileDir; });
+            for (const [d, sub] of dirs) {
+              const key = path + d + '/', open = words.length || !closedDirs.has(key);
+              const tr = h('tr', { class: 'dir' }, h('td', { style: { paddingLeft: (10 + depth * 16) + 'px' } }, (open ? '▾ ' : '▸ ') + d + '/'), h('td', null, K.fmtSize(sub.size)), ...(view === 'compact' ? [] : [h('td', null, K.fmtDate(sub.mt)), h('td', null, sub.c + ' file' + (sub.c === 1 ? '' : 's'))]));
+              tr.addEventListener('click', () => { if (closedDirs.has(key)) closedDirs.delete(key); else closedDirs.add(key); render(); });
+              tbody.append(tr); if (open) walkTree(sub, key, depth + 1);
+            }
+            n.files.forEach(f => tbody.append(mkRow(f, K.base(f.name), depth)));
+          };
+          walkTree(root, '', 0);
+        } else sorted.forEach(f => tbody.append(mkRow(f, f.name, 0)));
+        const th = (label, key) => h('th', { class: 'sortable', title: 'Sort by ' + label.toLowerCase(), onclick: () => { if (K.settings.fileSort === key) K.settings.fileDir *= -1; else { K.settings.fileSort = key; K.settings.fileDir = 1; } prefs(); render(); } },
+          label + (K.settings.fileSort === key ? (K.settings.fileDir === 1 ? ' ▲' : ' ▼') : ''));
+        const head = view === 'compact' ? [th('Name', 'name'), th('Size', 'size')] : [th('Name', 'name'), th('Size', 'size'), th('Modified', 'mtime'), h('th', null, '')];
+        const filterBar = h('div', { class: 'toolbar', style: { borderTop: '0', paddingTop: '0' } }, filt, inside, h('span', { class: 'sp' }), h('span', { class: 'mut', style: { fontSize: '12px' } }, 'View'), viewSel,
+          h('span', { class: 'mut', style: { fontSize: '12px' } }, K.settings.fileSort === 'type' ? '' : ''), h('button', { class: 'btn sm', title: 'Sort by file type', onclick: () => { if (K.settings.fileSort === 'type') K.settings.fileDir *= -1; else { K.settings.fileSort = 'type'; K.settings.fileDir = 1; } prefs(); render(); } }, 'Type' + (K.settings.fileSort === 'type' ? (K.settings.fileDir === 1 ? ' ▲' : ' ▼') : '')));
+        list.append(rowBar, filterBar, shown.length ? h('table', { class: 'tbl' + (view === 'compact' ? ' compact' : '') }, h('thead', null, h('tr', null, head)), tbody)
+          : files.length ? h('div', { class: 'center' }, h('h3', null, 'No files match'), h('div', { class: 'mut' }, byContent ? 'Nothing found in names or text.' : 'Try “inside files” to search the text too.'))
           : h('div', { class: 'center' }, h('h3', null, 'Vault is empty'), dropHint));
-        status.append(h('span', null, v.name), h('span', null, `${files.length} file${files.length === 1 ? '' : 's'}`),
+        status.append(h('span', null, v.name), h('span', null, shown.length === files.length ? `${files.length} file${files.length === 1 ? '' : 's'}` : `${shown.length} of ${files.length} files`),
           h('span', { class: v.dirty ? 'warn' : '' }, v.dirty ? 'UNSAVED CHANGES — click Save' : 'saved'),
           h('span', { class: 'mono', title: 'Head of the hash chain: record this to detect rollback' }, 'head ' + v.head().slice(0, 12)),
           ...(K.vaults.length > 1 ? [h('span', null, K.vaults.length + ' vaults mounted')] : []));
