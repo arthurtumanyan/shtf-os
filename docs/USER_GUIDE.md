@@ -1,6 +1,6 @@
 # SHTF OS User Guide
 
-**Version 0.8.0** · © 2026 Scot D Forshaw · Apache-2.0 · Toridion
+**Version 0.9.0** · © 2026 Scot D Forshaw · Apache-2.0 · Toridion
 
 SHTF OS is a small, signed, self-contained "operating system" that runs in a web browser. It is one HTML file. You open it, check that it is genuine, unlock an encrypted vault, and work with a set of built-in apps. It is designed for the day your normal computer, network or cloud account is gone: ransomware, fire, theft, a hack.
 
@@ -294,6 +294,27 @@ Tick lists with a note under each item. Each list is a Markdown file in `Checkli
 
 The Clock window has four tabs: **Clock**, **Stopwatch** (with laps), **Timer** (with presets and a label) and **Alarm** (time, label, days). Alarms are stored in the vault as `Clock/alarms.json`. Timer and alarms ring while the Clock window is open; a ring plays a tone and flashes the screen.
 
+### 6.21 Map
+
+![Map](images/map.png)
+
+An empty chart that you fill in yourself, in the spirit of an old handheld GPS. It never loads anything from the internet. Everything is saved encrypted in the vault under `Maps/<map name>/`; you can keep several maps (the box at the top left, and **More…** > New map).
+
+- **Move and zoom**: drag to pan, mouse wheel or pinch to zoom, double-click to zoom in, arrow keys and + / − from the keyboard. The grid lines show latitude and longitude; the scale bar is at the bottom left.
+- **Waypoints**: right-click (or long-press on a touch screen) to drop one at once, or press **Waypoint** and click. Click a waypoint to select it: **Navigate** draws a line from your position (or the map centre) and shows distance and bearing, **Centre**, **Edit** (name, position, symbol, note) and **Delete**. The **Points** list on the right shows each waypoint, nearest first when your position is known.
+- **Route**: click points in order (a click near a waypoint snaps to it), then **Save route**. **Routes** list: Show, Legs (bearing and distance of each leg), Reverse, Delete.
+- **Measure**: click points to see the total distance and the last leg's bearing. **Save as route** keeps it.
+- **Locate me** shows your position from the browser (the browser asks permission; accuracy is shown as a circle). **Record** lays breadcrumbs as a track, one point at least every 10 metres (change in More…), ignoring fixes worse than 150 m. Recording and locating work only while the Map window is open; a background tab may be slowed by the browser. Tracks are saved every couple of minutes and when you stop.
+- **Image…** places your own map image: a scan, a screenshot, a camera photo. Choose the file, then either type the top-left and bottom-right corner positions, press **Fill from the current view**, or click two known points on the picture (A and B), type their positions and press **Fill corners**. The picture is placed north-up. Hide, re-position or remove images from the **Images** list.
+- **Go to…** centres the map on a position. **More…** has the distance / bearing / projection tool (distance and both bearings between two positions, or a new position from a start, a bearing and a distance), setting your position by hand, units, coordinate format (decimal, degrees-minutes, Maidenhead locator), labels, grid, and breadcrumb spacing.
+- **Import…** reads GPX (waypoints, routes and tracks), or CSV (with or without a header; latitude and longitude columns, optional name, note and time). CSV positions can be imported as waypoints, one route, or one track; the Locator's `Logs/positions.csv` imports as a track. **Export…** writes GPX or a waypoint CSV, to a download or into the vault. Double-clicking a `.gpx` file in Vault imports it into the Map.
+
+Distances are great-circle on a spherical Earth (about 0.5% accurate). The map is flat and local: use it for an area up to a few hundred kilometres across. Bearings are true, not magnetic.
+
+### 6.22 Camera
+
+Takes a photo from a webcam or phone camera and saves it in the vault as `Camera/snap-<date and time>.jpg` (or `.png`). Press **Start** (the browser asks permission), choose a camera or resolution if needed, then **Take photo**. The last photos appear below; click one to open it, or press **Use on map** to place it as a map image. Press **Stop** or close the window to switch the camera off. Chrome and Edge allow the camera for a local file; Safari needs a secure (https) page.
+
 ## 7. Settings
 
 Open **Quick settings** (sliders icon):
@@ -335,6 +356,7 @@ Settings are saved in the **home vault**: the first vault you unlock, or the one
 | Boot screen says verification failed | The file was changed or damaged. Download it again and re-check the hash. |
 | "Wrong passphrase" | Check caps lock and keyboard layout. Try a recovery key. |
 | Cannot save directly to a file | Your browser does not support file access. Use Chrome or Edge, or use the downloaded copy. Safari and Firefox download a new copy on each save, named with the date and time. In Safari, Settings > General > File download location > "Ask for each download" lets you choose where it goes. |
+| Camera or location does not start | The browser needs permission. Check the lock/camera icon in the address bar. Safari needs https. Another program may be using the camera. |
 | Cannot drag files out | Only some browsers support it. Use **Download**. |
 | Weather shows an error | Check the internet connection, then the host settings. A blocked host needs a rebuild with the weather host flags. |
 | WebSocket refused | The standard build only allows localhost. Use the net build for other hosts. |
