@@ -74,6 +74,15 @@ Tests: `test/t1..t7` (Playwright + Chrome). t7 needs a local ws server (see test
 - **BASIC**: line-numbered interpreter (PRINT/INPUT/IF-THEN-ELSE/FOR/GOSUB/DATA/arrays/string functions, LOC$()). Sandboxed: it can only compute and print. Stop always works.
 - **Locator**: Maidenhead <-> lat/lon, distance & bearing, UK OS grid, position from browser location, serial NMEA GPS (Web Serial) or NMEA over WebSocket; "Set clock from GPS"; "Log position" appends to Logs/positions.csv in the vault.
 
+## v0.8.0 additions
+- **Home vault**: desktop settings (theme, wallpaper, lock timeout, dock, file sort and view) are kept inside the first vault you unlock, or the one you mark with **Make home** in the vault menu. Other vaults cannot change your settings. With no vault open, the settings on screen stay as they are.
+- **Pinned dock**: Vault, Text, Tools, BASIC, Weather, Locator, Clock, Authenticator, System and Calendar. Other apps appear while running. Right-click an app to pin, unpin or move it; drag pinned apps to reorder; **Reset dock to default** in Quick settings.
+- **Launcher**: apps grouped by category, a pin button on each app, search of file names in every open vault, and search of the text inside files (memory only, nothing stored). Locked vaults are listed as not searched.
+- **Files**: click a column to sort by name, size, modified or type; Details, Folders and Compact views; filter box with an "inside files" option.
+- **Calendar**: month and agenda views, repeats (daily, weekly, monthly, yearly), alarms while open, `.ics` import and export. **Contacts**: callsign, phone, email, notes, ICE and medical fields, vCard import and export, **Print ICE card** on demand. **Checklist**: tick lists with notes, saved as plain Markdown in `Checklists/`. Events, contacts and lists are stored encrypted in the vault.
+- **Clock**: Stopwatch, Timer and Alarm tabs. Alarms are stored in the vault.
+- Safari and Firefox download names are tidied (`vault-2026-12-16-1030.shtfvault` instead of `vault.shtfvault-9.shtfvault-3`). Chrome and Edge still save in place.
+
 ## v0.7.0 additions
 - **Archive** app: open zip, tar, tar.gz and gz files and extract into the open vault only. Path traversal, links, password-protected entries and the `System/` folder are refused; size limits and CRC checks apply. No library: uses the browser's built-in decompression.
 - **Open with...** and remembered file associations (stored in the vault). **Tools** launcher for `.bas` scripts in a `Tools/` folder.

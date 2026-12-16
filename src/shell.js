@@ -5,7 +5,18 @@
 (() => {
   const K = SHTF, { h } = K, F = K.vaultFlows;
   const SETFILE = 'System/settings.json';
-  K.settings = { autoLockMin: 15, lockOnHide: false, wallpaper: 'highlands', autoSave: true, weather: null, aprs: null };
+  const DEFAULT_PINS = ['files', 'text', 'tools', 'basic', 'weather', 'locator', 'clock', 'auth', 'system', 'calendar'];
+  K.settings = { autoLockMin: 15, lockOnHide: false, wallpaper: 'highlands', autoSave: true, weather: null, aprs: null, pins: DEFAULT_PINS.slice(), fileSort: 'name', fileDir: 1, fileView: 'details' };
+  K.home = null;   // the vault that holds the desktop settings (first vault unlocked, or the one marked as home)
+  const CATS = [
+    ['Files and documents', ['files', 'text', 'writer', 'archive', 'hex', 'images']],
+    ['Organise', ['calendar', 'contacts', 'checklist']],
+    ['Communications', ['mail', 'aprs', 'terminal']],
+    ['Media', ['player']],
+    ['Programming', ['basic', 'run', 'tools']],
+    ['Field', ['locator', 'weather', 'clock']],
+    ['Security and system', ['auth', 'system']],
+  ];
 
   K.onStart(() => {
     const os = document.getElementById('os');
@@ -21,24 +32,61 @@
     desktop.append(winLayer, dock);
     paintWall();
 
-    // ---------------------------------------------------------------- settings (kept inside the vault, never in browser storage)
+    // ---------------------------------------------------------------- settings (kept inside the HOME vault, never in browser storage)
+    const SORTS = ['name', 'size', 'mtime', 'type'], VIEWS = ['details', 'folders', 'compact'];
+    const settingsObject = v => ({ theme: K.theme.mode, wallpaper: K.settings.wallpaper, autoLockMin: K.settings.autoLockMin, lockOnHide: K.settings.lockOnHide, autoSave: K.settings.autoSave, weather: K.settings.weather, aprs: K.settings.aprs,
+      pins: K.settings.pins, fileSort: K.settings.fileSort, fileDir: K.settings.fileDir, fileView: K.settings.fileView, home: !!v._homeMark });
+    const putSettings = async (v, o) => {
+      const json = JSON.stringify(o); if (v._setJson === json) return;
+      await v.put(SETFILE, K.utf8(json), 'application/json'); v._setJson = json; v._set = o;
+    };
     const saveSettings = async () => {
-      const v = K.mount.active(); if (v.state !== 'open') return;
-      try { await v.put(SETFILE, K.utf8(JSON.stringify({ theme: K.theme.mode, wallpaper: K.settings.wallpaper, autoLockMin: K.settings.autoLockMin, lockOnHide: K.settings.lockOnHide, autoSave: K.settings.autoSave, weather: K.settings.weather, aprs: K.settings.aprs })), 'application/json'); } catch (e) { /* ignore */ }
+      const v = K.home; if (!v || v.state !== 'open' || !v._setReady) return;
+      try { await putSettings(v, settingsObject(v)); } catch (e) { /* ignore */ }
     };
     K.saveSettings = saveSettings;
     const setTheme = m => { K.theme.set(m); saveSettings(); };
     const setWall = id => { K.settings.wallpaper = id; paintWall(); saveSettings(); rebuildPop(); };
-    K.on('vault', async v => {
-      if (!v || v.state !== 'open' || v._settingsLoaded) return;
-      v._settingsLoaded = true;
+    // Only the home vault's settings are applied. Other vaults are read but ignored, so opening someone else's vault cannot change your lock settings.
+    const readSettings = async v => {
+      v._set = null; v._setJson = null; v._homeMark = false;
       if (!v.has(SETFILE)) return;
-      try {
-        const s = JSON.parse(K.unutf8((await v.get(SETFILE)).bytes));
-        if (s.theme) K.theme.set(s.theme); if (s.wallpaper) K.settings.wallpaper = s.wallpaper; if (s.autoLockMin != null) K.settings.autoLockMin = s.autoLockMin; if (s.lockOnHide != null) K.settings.lockOnHide = !!s.lockOnHide; if (s.autoSave != null) K.settings.autoSave = !!s.autoSave; if (s.weather && typeof s.weather === 'object') K.settings.weather = s.weather; if (s.aprs && typeof s.aprs === 'object') K.settings.aprs = s.aprs;
-        paintWall(); K.emit('settings');
-      } catch (e) { /* ignore */ }
-    });
+      try { const t = K.unutf8((await v.get(SETFILE)).bytes), s = JSON.parse(t); if (s && typeof s === 'object') { v._set = s; v._setJson = JSON.stringify(s); v._homeMark = s.home === true; } } catch (e) { /* ignore */ }
+    };
+    const pickHome = () => {
+      const open = K.vaults.filter(v => v.state === 'open' && v._setReady).sort((a, b) => a._seq - b._seq);
+      return open.find(v => v._homeMark) || open[0] || null;
+    };
+    const applyHome = v => {
+      K.home = v;
+      const s = v._set; if (!s) return;     // a vault with no settings yet keeps what is on screen and receives it on the next change
+      const S = K.settings;
+      if (['auto', 'light', 'dark'].includes(s.theme)) K.theme.set(s.theme);
+      S.wallpaper = typeof s.wallpaper === 'string' ? s.wallpaper : 'highlands';
+      S.autoLockMin = Number.isFinite(s.autoLockMin) && s.autoLockMin >= 0 && s.autoLockMin <= 1440 ? s.autoLockMin : 15;
+      S.lockOnHide = s.lockOnHide === true; S.autoSave = s.autoSave !== false;
+      S.weather = s.weather && typeof s.weather === 'object' ? s.weather : null; S.aprs = s.aprs && typeof s.aprs === 'object' ? s.aprs : null;
+      S.pins = Array.isArray(s.pins) ? s.pins.filter(x => typeof x === 'string').slice(0, 60) : DEFAULT_PINS.slice();
+      S.fileSort = SORTS.includes(s.fileSort) ? s.fileSort : 'name'; S.fileDir = s.fileDir === -1 ? -1 : 1; S.fileView = VIEWS.includes(s.fileView) ? s.fileView : 'details';
+      paintWall(); renderApps(true); K.emit('settings');
+    };
+    let seq = 0;
+    const syncVaults = async () => {
+      let changed = false;
+      for (const v of [...K.vaults]) {
+        if (v.state === 'open' && !v._setReady && !v._setLoading) { v._setLoading = true; try { await readSettings(v); } finally { v._setLoading = false; } v._seq = ++seq; v._setReady = true; changed = true; }
+        else if (v.state !== 'open' && v._setReady) { v._setReady = false; v._set = null; v._setJson = null; v._homeMark = false; changed = true; }
+      }
+      if (changed || (K.home && !K.vaults.includes(K.home))) { const hv = pickHome(); if (hv && hv !== K.home) applyHome(hv); else if (hv && hv === K.home) rebuildPop(); }
+    };
+    K.on('vault', () => { syncVaults(); });
+    // Make one vault the home vault explicitly (the choice is stored inside that vault; any other vault's mark is cleared).
+    const markHome = async v => {
+      if (v.state !== 'open' || !v._setReady) return K.ui.toast('Unlock that vault first', 'warn');
+      for (const x of K.vaults) if (x !== v && x.state === 'open' && x._setReady && x._homeMark) { x._homeMark = false; try { await putSettings(x, { ...(x._set || {}), home: false }); } catch (e) { /* ignore */ } }
+      v._homeMark = true; K.home = v; await putSettings(v, settingsObject(v));
+      K.ui.toast('Desktop settings now live in “' + K.mount.label(v) + '” (remember to Save it)', 'ok'); rebuildPop();
+    };
     K.on('settings', () => rebuildPop());
 
     // ---------------------------------------------------------------- popovers
@@ -82,22 +130,38 @@
       desktop.append(launcher);
       let items = [], hi = 0;
       const run = it => { closeLauncher(); it.run(); };
+      let content = [], cq = '', ctok = 0, ctimer = 0;
+      const catOf = id => { const c = CATS.find(([, ids]) => ids.includes(id)); return c ? c[0] : 'Other'; };
       const draw = () => {
         const q = inp.value.trim().toLowerCase(); items = [];
         const m = s => !q || s.toLowerCase().includes(q);
-        apps.filter(a => m(a.name + ' ' + (a.desc || ''))).forEach(a => items.push({ sec: 'Apps', label: a.name, sub: a.desc, icon: a.icon, run: () => K.launch(a.id) }));
-        if (q) for (const v of K.vaults) if (v.state === 'open') for (const f of v.list()) if (f.name.toLowerCase().includes(q) && items.filter(i => i.sec === 'Files').length < 8) items.push({ sec: 'Files', label: f.name, sub: K.mount.label(v), icon: 'text', run: () => K.openFile(f.name, v) });
+        const mine = apps.filter(a => m(a.name + ' ' + (a.desc || '')));
+        const order = q ? mine : CATS.flatMap(([, ids]) => ids.map(id => mine.find(a => a.id === id)).filter(Boolean)).concat(mine.filter(a => catOf(a.id) === 'Other'));
+        order.forEach(a => items.push({ sec: q ? 'Apps' : catOf(a.id), label: a.name, sub: a.desc, icon: a.icon, appId: a.id, run: () => K.launch(a.id) }));
+        if (q) {
+          const hits = K.search.names(q, 12);
+          hits.forEach(f => items.push({ sec: 'Files', label: f.name, sub: K.mount.label(f.vault), icon: 'text', run: () => K.openFile(f.name, f.vault) }));
+          if (content.length && cq === q) content.forEach(c => items.push({ sec: 'Inside files', label: c.name, sub: c.snippet, icon: 'search', run: () => K.openFile(c.name, c.vault) }));
+          const locked = K.vaults.filter(v => v.state === 'locked');
+          if (locked.length) items.push({ sec: 'Files', label: locked.length + ' locked vault' + (locked.length > 1 ? 's' : '') + ' not searched — unlock to include', icon: 'unlock', run: () => F.unlockLoop(locked[0]) });
+          else if (!K.vaults.length) items.push({ sec: 'Files', label: 'No vault mounted — mount one to search files', icon: 'open', run: () => F.openPickFlow() });
+        }
         actions().filter(a => m(a.label)).forEach(a => items.push({ sec: 'Actions', label: a.label, icon: a.icon, run: a.run }));
         hi = Math.min(hi, Math.max(0, items.length - 1));
         K.clear(res); let last = '';
         items.forEach((it, i) => {
           if (it.sec !== last) { res.append(h('div', { class: 'hd' }, it.sec)); last = it.sec; }
-          res.append(h('button', { class: 'pi' + (i === hi ? ' hi' : ''), onclick: () => run(it), onmousemove: () => { if (hi !== i) { hi = i; draw(); } } }, h('span', { class: 'mi' }, K.icon(it.icon, 18)), it.label, it.sub ? h('small', null, it.sub) : null));
+          res.append(h('button', { class: 'pi' + (i === hi ? ' hi' : ''), onclick: () => run(it), onmousemove: () => { if (hi !== i) { hi = i; draw(); } } }, h('span', { class: 'mi' }, K.icon(it.icon, 18)), it.label, it.sub ? h('small', null, it.sub) : null,
+            it.appId ? h('span', { class: 'pinb' + (isPinned(it.appId) ? ' on' : ''), role: 'button', title: isPinned(it.appId) ? 'Unpin from dock' : 'Pin to dock', onclick: e => { e.stopPropagation(); togglePin(it.appId); draw(); } }, K.icon('pin', 14)) : null));
         });
         if (!items.length) res.append(h('div', { class: 'center' }, 'Nothing matches “' + inp.value + '”'));
         const cur = res.querySelector('.hi'); if (cur) cur.scrollIntoView({ block: 'nearest' });
       };
-      inp.addEventListener('input', () => { hi = 0; draw(); });
+      inp.addEventListener('input', () => {
+        hi = 0; draw(); clearTimeout(ctimer); content = []; const q = inp.value.trim().toLowerCase(), tok = ++ctok;
+        if (q.length < 3) return;
+        ctimer = setTimeout(async () => { const r = await K.search.contents(q, 8, () => tok !== ctok); if (tok === ctok && launcher) { content = r; cq = q; draw(); } }, 250);
+      });
       inp.addEventListener('keydown', e => {
         if (e.key === 'ArrowDown') { e.preventDefault(); hi = Math.min(items.length - 1, hi + 1); draw(); }
         else if (e.key === 'ArrowUp') { e.preventDefault(); hi = Math.max(0, hi - 1); draw(); }
@@ -114,7 +178,26 @@
     // ---------------------------------------------------------------- dock
     const wins = id => [...K.windows.values()].filter(w => w.appId === id);
     const dockBtns = new Map();
+    // ---- pinned dock: pinned apps in order, then any other app that is running. Layout is stored in the home vault.
+    const pinned = () => (K.settings.pins || []).filter((id, i, arr) => K.apps.has(id) && arr.indexOf(id) === i);
+    const isPinned = id => pinned().includes(id);
+    const setPins = list => { K.settings.pins = list; renderApps(true); saveSettings(); K.emit('settings'); };
+    const togglePin = id => setPins(isPinned(id) ? pinned().filter(x => x !== id) : [...pinned(), id]);
+    const movePin = (id, dir) => { const p = pinned(), i = p.indexOf(id), j = i + dir; if (i < 0 || j < 0 || j >= p.length) return; [p[i], p[j]] = [p[j], p[i]]; setPins(p); };
+    const dropPin = (id, before) => { const p = pinned().filter(x => x !== id), i = p.indexOf(before); if (i < 0) return; p.splice(i, 0, id); setPins(p); };
+    const resetDock = () => setPins(DEFAULT_PINS.slice());
+    const appsBox = h('span', { style: { display: 'contents' } });
+    let dockSig = '';
+    function renderApps(force) {
+      const ids = [...pinned()];
+      for (const a of apps) if (!ids.includes(a.id) && wins(a.id).length) ids.push(a.id);
+      const sig = ids.join(',');
+      if (force || sig !== dockSig) { dockSig = sig; K.clear(appsBox).append(...ids.map(id => appBtn(K.apps.get(id)))); }
+      renderDock();
+    }
+    const btnCache = new Map();
     const appBtn = a => {
+      if (btnCache.has(a.id)) return btnCache.get(a.id).b;
       const dots = h('span', { class: 'dots' });
       const b = h('button', { class: 'dk', 'aria-label': a.name }, h('span', { class: 'ic' }, K.icon(a.icon, 24)), h('span', { class: 'tip' }, a.name), dots);
       b.addEventListener('click', () => {
@@ -130,9 +213,16 @@
         openPop(b, () => h('div', null, h('h5', null, a.name),
           a.single && wins(a.id).length ? null : h('button', { class: 'pi', onclick: () => { closePop(); K.launch(a.id); } }, h('span', { class: 'mi' }, K.icon('plus', 16)), 'New window'),
           wins(a.id).map(w => h('button', { class: 'pi', onclick: () => { closePop(); w.restore(); } }, h('span', { class: 'mi' }, K.icon(a.icon, 16)), (w.dirty ? '• ' : '') + w.title)),
-          wins(a.id).length ? h('button', { class: 'pi', onclick: async () => { closePop(); for (const w of wins(a.id)) await w.close(); } }, h('span', { class: 'mi' }, K.icon('x', 16)), 'Close all') : null), 260);
+          wins(a.id).length ? h('button', { class: 'pi', onclick: async () => { closePop(); for (const w of wins(a.id)) await w.close(); } }, h('span', { class: 'mi' }, K.icon('x', 16)), 'Close all') : null,
+          h('button', { class: 'pi', onclick: () => { closePop(); togglePin(a.id); } }, h('span', { class: 'mi' }, K.icon('pin', 16)), isPinned(a.id) ? 'Unpin from dock' : 'Pin to dock'),
+          isPinned(a.id) && pinned().indexOf(a.id) > 0 ? h('button', { class: 'pi', onclick: () => { closePop(); movePin(a.id, -1); } }, h('span', { class: 'mi' }, '←'), 'Move left') : null,
+          isPinned(a.id) && pinned().indexOf(a.id) < pinned().length - 1 ? h('button', { class: 'pi', onclick: () => { closePop(); movePin(a.id, 1); } }, h('span', { class: 'mi' }, '→'), 'Move right') : null), 260);
       });
-      dockBtns.set(a.id, { b, dots });
+      b.draggable = true;
+      b.addEventListener('dragstart', e => { if (!isPinned(a.id)) { e.preventDefault(); return; } e.dataTransfer.setData('text/x-shtf-app', a.id); e.dataTransfer.effectAllowed = 'move'; });
+      b.addEventListener('dragover', e => { if ([...(e.dataTransfer.types || [])].includes('text/x-shtf-app') && isPinned(a.id)) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } });
+      b.addEventListener('drop', e => { const id = e.dataTransfer.getData('text/x-shtf-app'); if (id && id !== a.id && isPinned(id) && isPinned(a.id)) { e.preventDefault(); e.stopPropagation(); dropPin(id, a.id); } });
+      dockBtns.set(a.id, { b, dots }); btnCache.set(a.id, { b });
       return b;
     };
     const renderDock = () => {
@@ -142,14 +232,15 @@
         b.classList.toggle('act', ws.some(w => w.el.classList.contains('focus') && !w.minimized));
       });
     };
-    K.on('wins', renderDock);
+    K.on('wins', () => renderApps());
 
     const launchBtn = h('button', { class: 'dk launch', 'aria-label': 'Launcher (Ctrl/Cmd+K)', onclick: openLauncher }, K.icon('grid', 24), h('span', { class: 'tip' }, 'Launcher  Ctrl/⌘K'));
     const vaultPill = h('button', { class: 'pill none', onclick: () => openPop(vaultPill, vaultPop, 340) });
     const themeBtn = h('button', { class: 'pill sq', title: 'Toggle dark / light', onclick: () => setTheme(K.theme.effective() === 'dark' ? 'light' : 'dark') });
     const qsBtn = h('button', { class: 'pill sq', title: 'Quick settings', onclick: () => openPop(qsBtn, qsPop, 300) }, K.icon('sliders', 18));
     const clk = h('div', { class: 'clk', onclick: () => K.launch('clock'), title: 'Open Clock' });
-    dock.append(launchBtn, h("span", { class: "vr" }), ...apps.map(appBtn), h('span', { class: 'vr' }), vaultPill, themeBtn, qsBtn, clk);
+    dock.append(launchBtn, h("span", { class: "vr" }), appsBox, h('span', { class: 'vr' }), vaultPill, themeBtn, qsBtn, clk);
+    renderApps(true);
 
     const renderPill = () => {
       const a = K.mount.active(), n = K.vaults.length, anyDirty = K.mount.anyDirty();
@@ -170,6 +261,7 @@
         h('span', { class: 'mi', onclick: () => K.mount.setActive(v), style: { cursor: 'pointer' } }, K.icon(v.state === 'open' ? 'unlock' : 'lock', 18)),
         h('div', { style: { flex: 1, minWidth: 0, cursor: 'pointer' }, onclick: () => K.mount.setActive(v) }, h('div', null, K.mount.label(v) + (v === K.mount.active() ? '  (active)' : '')),
           h('div', { class: 'mut', style: { fontSize: '11px' } }, `${v.state === 'open' ? v.list().length + ' files' : 'locked'} · ${v.recs.length} records${v.dirty ? ' · UNSAVED' : ''}`)),
+        v === K.home ? h('span', { class: 'mut', style: { fontSize: '11px' }, title: 'Desktop settings (theme, dock, lock timeout…) are kept in this vault' }, 'home') : (v.state === 'open' && K.vaults.length > 1 ? h('button', { class: 'btn sm', title: 'Keep the desktop settings in this vault', onclick: () => markHome(v) }, 'Make home') : null),
         v.dirty ? h('button', { class: 'btn sm pri', onclick: () => v.save() }, 'Save') : null,
         v.state === 'open' ? h('button', { class: 'btn sm', onclick: () => v.lock() }, 'Lock') : h('button', { class: 'btn sm', onclick: () => F.unlockLoop(v) }, 'Unlock'),
         h('button', { class: 'btn sm', title: 'Unmount', onclick: () => K.mount.unmount(v) }, K.icon('eject', 13))));
@@ -198,8 +290,9 @@
         h('div', { class: 'grp' }, h('h5', null, 'System'),
           h('button', { class: 'pi', onclick: () => { closePop(); K.launch('clock'); } }, h('span', { class: 'mi' }, K.icon('clock', 18)), 'Time & sync', h('small', null, K.time.source)),
           h('button', { class: 'pi', onclick: () => { closePop(); K.launch('system'); } }, h('span', { class: 'mi' }, K.icon('system', 18)), 'Integrity & about'),
+          h('button', { class: 'pi', onclick: () => { resetDock(); } }, h('span', { class: 'mi' }, K.icon('rotate', 18)), 'Reset dock to default', h('small', null, 'right-click an app to pin')),
           h('button', { class: 'pi', onclick: () => location.reload() }, h('span', { class: 'mi' }, K.icon('x', 18)), 'Restart (wipe memory)')),
-        h('div', { class: 'mut', style: { fontSize: '11px', marginTop: '6px' } }, 'Settings are remembered inside the active vault, never in browser storage.'));
+        h('div', { class: 'mut', style: { fontSize: '11px', marginTop: '6px' } }, K.home ? 'Desktop settings are kept inside “' + K.mount.label(K.home) + '” (the home vault), never in browser storage.' : 'Desktop settings are kept inside the first vault you unlock, never in browser storage.'));
     }
 
     // ---------------------------------------------------------------- drag & drop (files in)

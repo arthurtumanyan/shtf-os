@@ -1,6 +1,6 @@
 # SHTF OS User Guide
 
-**Version 0.7.0** · © 2026 Scot D Forshaw · Apache-2.0 · Toridion
+**Version 0.8.0** · © 2026 Scot D Forshaw · Apache-2.0 · Toridion
 
 SHTF OS is a small, signed, self-contained "operating system" that runs in a web browser. It is one HTML file. You open it, check that it is genuine, unlock an encrypted vault, and work with a set of built-in apps. It is designed for the day your normal computer, network or cloud account is gone: ransomware, fire, theft, a hack.
 
@@ -46,9 +46,9 @@ Chrome and Edge give the best experience because they support saving directly to
 
 The taskbar runs along the bottom of the screen (see the picture in section 1).
 
-- **Launcher** (the grid button at the left of the taskbar, or **Ctrl/Cmd+K**): lists every app and the main actions. Type to filter.
-- **Taskbar**: one icon per app. A dot shows apps that are running.
-- **Vault chip** (right of the taskbar): shows the active vault and whether it is locked or unlocked.
+- **Launcher** (the grid button at the left of the taskbar, or **Ctrl/Cmd+K**): lists every app by category and the main actions. Type to filter. It also searches the file names in every open vault, and the text inside text files (done in memory only; nothing is stored). Locked vaults are listed as not searched. The pin button on an app row adds or removes it from the taskbar.
+- **Taskbar**: pinned apps first, then any other app while it is running. A dot shows apps that are running. Right-click an app to pin, unpin or move it, or drag a pinned app to a new place. **Reset dock to default** is in Quick settings. Default pins: Vault, Text, Tools, BASIC, Weather, Locator, Clock, Authenticator, System, Calendar.
+- **Vault chip** (right of the taskbar): shows the active vault and whether it is locked or unlocked. Its menu lists the open vaults and marks the **home** vault.
 - **Theme button** and **Quick settings** (sliders icon): theme, wallpaper, auto-lock time, and auto-save.
 - **Clock** at the far right.
 
@@ -135,6 +135,10 @@ Layering helps most when different people hold the passphrases. Opening every la
 ### 5.9 Compact
 
 **Compact** creates a copy containing only the newest version of each file. The original stays untouched with its full history. The copy has a new chain head.
+
+### 5.10 Sorting, views and filtering
+
+Click a column heading (Name, Size, Modified) or the **Type** button to sort; click again to reverse. **View** switches between Details, Folders (a collapsible tree) and Compact. Type in **Filter by name** to narrow the list; tick **inside files** to also search the text inside text files. The sort and view are remembered in the home vault.
 
 ## 6. The apps
 
@@ -274,6 +278,22 @@ Not extracted: names that point outside the folder (`../`), links and special fi
 
 **Open with...** (in Files) chooses which app opens the selected file. Choose "Always open .ext files with" to remember it. The choice is stored in the vault, in `System/associations.json`.
 
+### 6.17 Calendar
+
+Month and agenda views. **New event** (or double-click a day) sets title, date, time, repeat (daily, weekly, monthly, yearly, with an optional end date), alarm and notes. **Import .ics** and **Export .ics** exchange events with other calendars (title, date, time, repeat, alarm and notes are kept). Events are saved in the vault as `Calendar/events.json`. Alarms ring only while Calendar is open and the vault is unlocked; browsers can delay background tabs by up to a minute.
+
+### 6.18 Contacts
+
+Name, callsign, phone, email, address and notes for each contact, plus emergency-contact and medical fields (blood group, allergies, conditions, medications, doctor, notes). Everything is stored encrypted in the vault as `Contacts/contacts.json`. **Import .vcf** and **Export .vcf** exchange basic contact details; the export does not include the emergency or medical fields. **Print ICE card** opens the print dialog with a plain one-page card for that person. Nothing is printed unless you press it.
+
+### 6.19 Checklist
+
+Tick lists with a note under each item. Each list is a Markdown file in `Checklists/` (`- [ ] item`, notes indented by two spaces), so it also opens in Text. Buttons: New list, Delete list, Clear ticked, Untick all; each item can be moved, noted or deleted.
+
+### 6.20 Clock tabs
+
+The Clock window has four tabs: **Clock**, **Stopwatch** (with laps), **Timer** (with presets and a label) and **Alarm** (time, label, days). Alarms are stored in the vault as `Clock/alarms.json`. Timer and alarms ring while the Clock window is open; a ring plays a tone and flashes the screen.
+
 ## 7. Settings
 
 Open **Quick settings** (sliders icon):
@@ -285,7 +305,7 @@ Open **Quick settings** (sliders icon):
 | Auto-lock | Never, 5, 15 or 60 minutes (default 15) |
 | Auto-save | On or off |
 
-Settings are saved in the unlocked vault, so they follow the vault to another machine.
+Settings are saved in the **home vault**: the first vault you unlock, or the one you mark with **Make home** in the vault menu. They follow that vault to another machine. Other vaults you open do not change your settings, and with no vault open the settings on screen stay as they are. The dock layout and the Files sort and view are saved with them.
 
 ## 8. Security notes
 
@@ -314,7 +334,7 @@ Settings are saved in the unlocked vault, so they follow the vault to another ma
 |---|---|
 | Boot screen says verification failed | The file was changed or damaged. Download it again and re-check the hash. |
 | "Wrong passphrase" | Check caps lock and keyboard layout. Try a recovery key. |
-| Cannot save directly to a file | Your browser does not support file access. Use Chrome or Edge, or use the downloaded copy. |
+| Cannot save directly to a file | Your browser does not support file access. Use Chrome or Edge, or use the downloaded copy. Safari and Firefox download a new copy on each save, named with the date and time. In Safari, Settings > General > File download location > "Ask for each download" lets you choose where it goes. |
 | Cannot drag files out | Only some browsers support it. Use **Download**. |
 | Weather shows an error | Check the internet connection, then the host settings. A blocked host needs a rebuild with the weather host flags. |
 | WebSocket refused | The standard build only allows localhost. Use the net build for other hosts. |

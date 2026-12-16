@@ -37,7 +37,7 @@
   const TEMPLATE = '10 REM  New tool\n20 PRINT "Hello from a SHTF OS tool"\n30 END\n';
 
   K.registerApp({
-    id: 'tools', name: 'Tools', icon: 'code', single: true, desc: 'Programs in the Tools folder of your vaults',
+    id: 'tools', name: 'Tools', icon: 'sliders', single: true, desc: 'Programs in the Tools folder of your vaults',
     open() {
       const win = K.openWindow({ title: 'Tools', icon: 'code', appId: 'tools', w: 620, h: 420, minW: 400 });
       let sel = null;

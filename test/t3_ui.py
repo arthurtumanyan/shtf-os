@@ -34,7 +34,7 @@ async def main():
         chk('Text app saved into vault', await pg.evaluate("__K.vault.has('note.txt')"))
         t=await pg.evaluate("__K.vault.get('note.txt').then(f=>__K.unutf8(f.bytes))"); chk('Text content round-trips', 'safe' in t, t)
         # Writer
-        await pg.click('.dk[aria-label="Writer"]'); await pg.wait_for_selector('.page')
+        await pg.evaluate("()=>__K.launch('writer')"); await pg.wait_for_selector('.page')
         await pg.click('.page'); await pg.keyboard.type('Incident report'); await pg.click('button:has-text("H1")'); await pg.keyboard.press('End'); await pg.keyboard.press('Enter')
         await pg.keyboard.type('Bold text ',delay=5); await pg.keyboard.press('Control+b'); await pg.keyboard.type('here'); await pg.keyboard.press('Control+b')
         html=await pg.inner_html('.page'); print('writer html:',html); chk('Writer H1 + bold', '<h1>' in html.lower() and ('<b>' in html.lower() or '<strong>' in html.lower()), html)
@@ -47,7 +47,7 @@ async def main():
         # Mail
         await pg.evaluate('''async()=>{const K=__K;const nl='\\r\\n';const eml=['From: Alice <a@x.org>','To: me@y.org','Subject: Ransom note drill','Date: Mon, 14 Dec 2026 09:00:00 +0000','MIME-Version: 1.0','Content-Type: multipart/alternative; boundary="B"','','--B','Content-Type: text/plain; charset=utf-8','','Plain body here','--B','Content-Type: text/html; charset=utf-8','','<h2>Rich</h2><img src="https://evil.example/p.png"><script>document.title="PWNED"<\\/script>','--B--',''].join(nl);
           await K.vault.put('Inbox/drill.eml',K.utf8(eml),'message/rfc822');}''')
-        await pg.click('.dk[aria-label="Mail"]'); await pg.wait_for_selector('.mitem'); await pg.click('.mitem')
+        await pg.evaluate("()=>__K.launch('mail')"); await pg.wait_for_selector('.mitem'); await pg.click('.mitem')
         chk('Mail shows plain text', 'Plain body here' in await pg.inner_text('.mbody'))
         await pg.click('button:has-text("Rich view")'); await pg.wait_for_selector('iframe.mframe'); await pg.wait_for_timeout(500)
         fr=[f for f in pg.frames if f!=pg.main_frame]; chk('Rich view iframe loaded (CSP frame-src ok)', len(fr)==1, [f.url for f in pg.frames])
