@@ -191,23 +191,28 @@
     args(l) { const r = []; const re = /"([^"]*)"|'([^']*)'|(\S+)/g; let m; while ((m = re.exec(l))) r.push(m[1] ?? m[2] ?? m[3]); return r; }
     need() { if (this.V.state !== 'open') throw new Error('Vault is locked — use "unlock" or the dock.'); }
     async get(n) { this.need(); if (!this.V.has(n)) throw new Error(`${n}: no such file`); return (await this.V.get(n)).bytes; }
+    async xfer(a, move) {
+      this.need(); const F = K.lib.fops; let rec = move, force = false; const p = [];
+      for (const x of a) { if (x === '-r' || x === '-R') rec = true; else if (x === '-f') force = true; else if (x === '-rf' || x === '-fr') { rec = force = true; } else p.push(x); }
+      if (p.length < 2) throw new Error('usage: ' + (move ? 'mv' : 'cp [-r] [-f]') + ' SOURCE… DEST');
+      const dest = p.pop(), plan = F.plan(this.V, p, dest, rec);
+      const n = await F.run(this.V, plan, move, force);
+      this.out(`${move ? 'moved' : 'copied'} ${n} file${n === 1 ? '' : 's'}\n`);
+    }
     cmds() {
       const o = s => this.out(s), V = this.V, dec = b => new TextDecoder().decode(b), self = this;
       const sz = n => String(n).padStart(9);
       return {
-        help: () => o(['\x1b[1mCommands\x1b[0m',
-          '  ls [prefix]            list files          cat FILE            print a file',
-          '  head|tail [-n N] FILE  first/last lines    wc FILE             lines/words/bytes',
-          '  grep [-i] PAT [FILE…]  search (JS regex)   hexdump FILE        hex+ASCII dump',
-          '  sha256sum FILE…        checksum            stat FILE           size, mtime, versions',
-          '  echo TEXT > FILE       write (>> appends)  cp A B | mv A B     copy / rename',
-          '  rm FILE…               delete (kept in history until compact)',
-          '  open FILE              open in its app     hex FILE            open in Hex editor',
-          '  export FILE            download            history             command history',
-          '  vaults | use N         list / switch mounted vault (N = number)',
-          '  unlock | lock          unlock active vault / lock all',
-          '  sync-time | date       network time / current time',
-          '  fingerprint | version  bundle fingerprint / version      clear', ''].join('\n')),
+        help: () => {
+          const rows = [['ls [prefix]', 'list files'], ['cat FILE', 'print a file'], ['head|tail [-n N] FILE', 'first / last lines'], ['wc FILE', 'lines, words, bytes'],
+            ['grep [-i] PAT [FILE…]', 'search (JS regex)'], ['hexdump FILE', 'hex + ASCII dump'], ['sha256sum FILE…', 'checksum'], ['stat FILE', 'size, date, versions'],
+            ['echo TEXT > FILE', 'write (>> appends)'], ['cp [-r] [-f] SRC… DEST', 'copy (DEST can be a folder)'], ['mv [-f] SRC… DEST', 'move / rename (folders too)'],
+            ['rm FILE…', 'delete (kept in history)'], ['open FILE', 'open in its app'], ['hex FILE', 'open in the Hex editor'], ['export FILE', 'download'],
+            ['history', 'command history'], ['vaults | use N', 'list / switch vault'], ['unlock | lock', 'unlock this vault / lock all'], ['sync-time | date', 'network time / current time'],
+            ['fingerprint | version', 'bundle fingerprint / version'], ['clear', 'clear the screen']];
+          const w = Math.max(...rows.map(r => r[0].length)) + 2;
+          o('\x1b[1mCommands\x1b[0m\n' + rows.map(r => '  ' + r[0].padEnd(w) + r[1]).join('\n') + '\n');
+        },
         ls: a => { self.need(); const pre = a[0] || ''; const l = V.list().filter(f => f.name.startsWith(pre)).sort((x, y) => x.name.localeCompare(y.name)); for (const f of l) o(`${sz(f.size)}  ${K.fmtDate ? K.fmtDate(f.mtime) : f.mtime}  ${f.name}\n`); o(`${l.length} file(s)\n`); },
         cat: async a => { for (const n of a) { const b = await this.get(n); o(dec(b)); if (b.length && b[b.length - 1] !== 10) o('\n'); } },
         head: async a => { let n = 10; if (a[0] === '-n') { n = +a[1]; a = a.slice(2); } o(dec(await this.get(a[0])).split('\n').slice(0, n).join('\n') + '\n'); },
@@ -223,8 +228,8 @@
           if (a[i] === '>>' && V.has(name)) txt = dec(await this.get(name)) + txt;
           await V.put(name, K.utf8(txt), K.mimeFor(name)); o(`wrote ${txt.length} bytes to ${name}\n`);
         },
-        cp: async a => { const b = await this.get(a[0]); await V.put(a[1], b.slice(), K.mimeFor(a[1])); },
-        mv: async a => { await this.get(a[0]); await V.rename(a[0], a[1]); },
+        cp: async a => { await self.xfer(a, false); },
+        mv: async a => { await self.xfer(a, true); },
         rm: async a => { for (const n of a) { await this.get(n); await V.del(n); } },
         open: a => { self.need(); K.openFile(a[0], V); }, hex: a => { self.need(); K.launch('hex', { name: a[0], vault: V }); },
         export: async a => { K.download(K.base(a[0]), await this.get(a[0])); },

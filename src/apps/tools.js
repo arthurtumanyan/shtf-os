@@ -37,9 +37,9 @@
   const TEMPLATE = '10 REM  New tool\n20 PRINT "Hello from a SHTF OS tool"\n30 END\n';
 
   K.registerApp({
-    id: 'tools', name: 'Tools', icon: 'sliders', single: true, desc: 'Programs in the Tools folder of your vaults',
+    id: 'tools', name: 'Tools', icon: 'wrench', single: true, desc: 'Programs in the Tools folder of your vaults',
     open() {
-      const win = K.openWindow({ title: 'Tools', icon: 'code', appId: 'tools', w: 620, h: 420, minW: 400 });
+      const win = K.openWindow({ title: 'Tools', icon: 'wrench', appId: 'tools', w: 620, h: 420, minW: 400 });
       let sel = null;
       const list = h('div', { class: 'scroll' }), bar = h('div', { class: 'toolbar' }), status = h('div', { class: 'statusbar' });
       const found = () => { const out = []; for (const v of K.vaults) if (v.state === 'open') for (const f of v.list()) if (/^tools\//i.test(f.name) && K.ext(f.name) === 'bas') out.push({ v, f, key: v.id + '|' + f.name }); return out; };

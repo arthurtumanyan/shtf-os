@@ -44,6 +44,7 @@ The latest release only. Fixes ship as a new signed release.
 - JavaScript cannot guarantee that keys or plaintext are erased from memory when a vault locks.
 - The security of a vault depends on the strength of its passphrase.
 - Camera and location are used only when you press Start, Locate me or Record. The browser asks for permission each time it needs to. The camera picture stays in the page; only photos you take are saved, encrypted, in the vault. The Map app makes no network requests. Imported GPX, CSV, vCard, ics and image files are parsed with size limits and checked before use.
+- APRS audio only plays sound through the speaker or saves a .wav; it makes no network connection. Image editing happens in memory and writes to the vault only when you press Save.
 - Weather, APRS, time sync and the Terminal's WebSocket route use the network only when you press the button for them, and only to hosts allowed by the signed Content-Security-Policy.
 
 ## Verifying a release

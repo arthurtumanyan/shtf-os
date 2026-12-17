@@ -97,7 +97,7 @@ async def main():
           K.launch('map',{tile:{name:'Camera/red.png'}});}''')
         await pg.wait_for_selector('.dlg canvas'); 
         pv=pg.locator('.dlg canvas'); pb=await pv.bounding_box()
-        await pg.mouse.click(pb['x']+pb['width']*0.25,pb['y']+pb['height']*0.25); await pg.mouse.click(pb['x']+pb['width']*0.75,pb['y']+pb['height']*0.75)
+        k=pb['width']/480; await pg.mouse.click(pb['x']+165*k,pb['y']+75*k); await pg.mouse.click(pb['x']+315*k,pb['y']+225*k)
         await pg.fill('.dlg input[placeholder="Position of point A"]','54.30, -0.40'); await pg.fill('.dlg input[placeholder="Position of point B"]','54.28, -0.38'); await pg.click('.dlg button:has-text("Fill corners")')
         nw=await pg.input_value('.dlg input[placeholder^="Top-left"]'); se=await pg.input_value('.dlg input[placeholder="Bottom-right corner"]')
         chk('two-point calibration fills corners',abs(float(nw.split(',')[0])-54.31)<0.0003 and abs(float(se.split(',')[1])+0.37)<0.0003,[nw,se])
