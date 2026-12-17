@@ -74,6 +74,14 @@ Tests: `test/t1..t7` (Playwright + Chrome). t7 needs a local ws server (see test
 - **BASIC**: line-numbered interpreter (PRINT/INPUT/IF-THEN-ELSE/FOR/GOSUB/DATA/arrays/string functions, LOC$()). Sandboxed: it can only compute and print. Stop always works.
 - **Locator**: Maidenhead <-> lat/lon, distance & bearing, UK OS grid, position from browser location, serial NMEA GPS (Web Serial) or NMEA over WebSocket; "Set clock from GPS"; "Log position" appends to Logs/positions.csv in the vault.
 
+## v0.10.0 additions
+- **Map:** the two-point calibration preview now pans and zooms (wheel, pinch, buttons), with Set A / Set B and a crosshair per point.
+- **Vault:** Move… and Copy… into folders of the same vault, and drag a file onto a folder in Folders view (Alt copies). Shared by the Terminal.
+- **Terminal:** `cp` and `mv` accept folders, several sources, `-r` and `-f`. `help` is one command per line.
+- **APRS:** play a message or position as 1200-baud AFSK audio through the speaker, or save it as a .wav, for sending with a radio's PTT. No network is used.
+- **Images:** Edit mode with pencil, text, invert, grey, brightness, contrast, rotate and undo.
+- Tools has its own icon (wrench); the sliders icon stays with Quick settings.
+
 ## v0.9.0 additions
 - **Map** app: an empty offline chart you build yourself. Waypoints (right-click or long-press to drop one, edit name, position, symbol and note), routes (click points, with leg distances and bearings), breadcrumb tracks (record your movement from the browser location, or import them), and your own map images placed between two corner positions (typed in, or calibrated from two known points). Distance, bearing and projection tools, three coordinate formats (decimal, degrees-minutes, Maidenhead), km / miles / nautical miles. Import and export GPX; import CSV (including the Locator position log, `Logs/positions.csv`) as waypoints, a route or a track. Several maps per vault. Stored encrypted in `Maps/<name>/`. The Map never contacts the network.
 - **Camera** app: take a photo from a webcam or phone camera into the vault (`Camera/`), as JPEG or PNG. "Use on map" places a photo as a map image.

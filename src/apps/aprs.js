@@ -37,6 +37,55 @@
   A.packet = (call, payload) => `${A.normCall(call)}>${TOCALL},TCPIP*:${payload}`;
   const printable = s => /^[\x20-\x7e]*$/.test(s);
 
+  // ---------- audio: AX.25 UI frame -> HDLC -> Bell 202 AFSK (1200 baud, 1200/2200 Hz) ----------
+  // Used to play a packet through the speaker so it can be sent by keying a radio by hand (crude but it works).
+  A.crc16 = bytes => { let c = 0xffff; for (const b of bytes) { c ^= b; for (let i = 0; i < 8; i++) c = c & 1 ? (c >>> 1) ^ 0x8408 : c >>> 1; } return (~c) & 0xffff; };
+  const PATH_RE = /^[A-Z0-9]{1,6}(-([0-9]|1[0-5]))?$/;
+  A.normPath = p => String(p == null ? 'WIDE1-1,WIDE2-1' : p).toUpperCase().split(',').map(x => x.trim()).filter(Boolean);
+  A.validPath = p => { const l = A.normPath(p); return l.length <= 8 && l.every(x => PATH_RE.test(x)); };
+  const axAddr = (s, last, cmd) => {
+    const m = /^([A-Z0-9]{1,6})(?:-(\d{1,2}))?$/.exec(String(s).toUpperCase()); if (!m || (m[2] && +m[2] > 15)) throw new Error('Bad address: ' + s);
+    const o = []; for (let i = 0; i < 6; i++) o.push((m[1].charCodeAt(i) || 32) << 1);
+    o.push((cmd ? 0xe0 : 0x60) | ((+m[2] || 0) << 1) | (last ? 1 : 0)); return o;
+  };
+  A.rfPacket = (call, payload, path) => `${A.normCall(call)}>${[TOCALL].concat(A.normPath(path)).join(',')}:${payload}`;
+  A.ax25 = (call, payload, path) => {
+    const digis = A.normPath(path); if (!A.validPath(path)) throw new Error('The digipeater path is not valid (for example WIDE1-1,WIDE2-1)');
+    if (!A.validCall(call)) throw new Error('Bad callsign');
+    const f = [...axAddr(TOCALL, false, true), ...axAddr(A.normCall(call), !digis.length, false)];
+    digis.forEach((d, i) => f.push(...axAddr(d, i === digis.length - 1, false)));
+    f.push(0x03, 0xf0);
+    for (const ch of String(payload)) { const c = ch.charCodeAt(0); if (c > 255) throw new Error('Packet text must be plain ASCII'); f.push(c); }
+    if (f.length > 330) throw new Error('Packet too long');
+    const fcs = A.crc16(f); f.push(fcs & 255, fcs >> 8); return Uint8Array.from(f);
+  };
+  A.hdlcBits = (frame, pre, post) => {
+    const bits = [], flag = [0, 1, 1, 1, 1, 1, 1, 0]; let ones = 0;
+    for (let i = 0; i < pre; i++) bits.push(...flag);
+    for (const byte of frame) for (let i = 0; i < 8; i++) { const b = (byte >> i) & 1; bits.push(b); if (b) { if (++ones === 5) { bits.push(0); ones = 0; } } else ones = 0; }
+    for (let i = 0; i < post; i++) bits.push(...flag); return bits;
+  };
+  // NRZI + continuous-phase AFSK. bit 0 = change tone, bit 1 = keep tone. Starts on the mark tone (1200 Hz).
+  A.afsk = (bits, rate, amp = 0.7) => {
+    const spb = rate / 1200, out = new Float32Array(Math.ceil(bits.length * spb) + 1); let ph = 0, space = false, k = 0;
+    for (let i = 0; i < bits.length; i++) {
+      if (!bits[i]) space = !space; const w = 2 * Math.PI * (space ? 2200 : 1200) / rate, end = Math.round((i + 1) * spb);
+      for (; k < end; k++) { out[k] = Math.sin(ph) * amp; ph += w; if (ph > 6.283185307179586) ph -= 6.283185307179586; }
+    }
+    return out;
+  };
+  // Complete audio for one packet: silence, TX-delay flags, frame, a few closing flags, silence.
+  A.audio = (call, payload, { path, rate = 22050, delayMs = 400, amp = 0.7 } = {}) => {
+    const frame = A.ax25(call, payload, path), pre = Math.max(8, Math.min(200, Math.ceil(delayMs * 0.15))), body = A.afsk(A.hdlcBits(frame, pre, 4), rate, amp);
+    const lead = Math.round(rate * 0.25), tail = Math.round(rate * 0.15), o = new Float32Array(lead + body.length + tail); o.set(body, lead); return { samples: o, frame, seconds: o.length / rate };
+  };
+  A.wav = (f32, rate) => {
+    const n = f32.length, b = new Uint8Array(44 + n * 2), dv = new DataView(b.buffer), w = (o, t) => { for (let i = 0; i < t.length; i++) dv.setUint8(o + i, t.charCodeAt(i)); };
+    w(0, 'RIFF'); dv.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+    dv.setUint32(24, rate, true); dv.setUint32(28, rate * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); w(36, 'data'); dv.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) dv.setInt16(44 + i * 2, Math.max(-1, Math.min(1, f32[i])) * 32767, true); return b;
+  };
+
   // Parse one TNC2/APRS-IS line: FROM>TO,PATH:payload
   A.parse = line => {
     const m = /^([^>\s]+)>([^:]*):(.*)$/s.exec(String(line).trim()); if (!m) return null;
@@ -113,7 +162,7 @@
   });
 
   // ---------- settings ----------
-  const defaults = () => ({ call: '', server: CFG.servers[0] || '', tbl: '/', code: '-', comment: 'SHTF OS', compact: true, msgcap: true, listenSecs: 20, n: 1, loc: '' });
+  const defaults = () => ({ call: '', server: CFG.servers[0] || '', tbl: '/', code: '-', comment: 'SHTF OS', compact: true, msgcap: true, listenSecs: 20, n: 1, loc: '', path: 'WIDE1-1,WIDE2-1', delay: 400 });
   const cfg = () => { const c = Object.assign(defaults(), K.settings.aprs || {}); if (!Number.isFinite(c.n) || c.n < 1 || c.n > 999) c.n = 1; return c; };
   const store = patch => { K.settings.aprs = Object.assign(cfg(), patch); if (K.saveSettings) K.saveSettings(); };
   A.serverAllowed = u => { try { const x = new URL(u); if (!/^wss?:$/.test(x.protocol)) return false; return CFG.servers.includes(u) || CFG.net; } catch (e) { return false; } };
@@ -169,7 +218,7 @@
         const c = myCall(), to = A.normCall(toI.value), text = msgI.value;
         if (!A.validCall(c) || !ADDR_RE.test(to) || !text.length) return null;
         if (!printable(text) || /[{|~]/.test(text)) return null;
-        return { to, text, id: String(cfg().n), pkt: A.packet(c, A.messagePayload(to, text, String(cfg().n))) };
+        const payload = A.messagePayload(to, text, String(cfg().n)); return { to, text, id: String(cfg().n), payload, pkt: A.packet(c, payload) };
       };
       async function resolveLoc() {
         const t = locI.value.trim(); if (!t) return null;
@@ -183,12 +232,16 @@
         const c = myCall(), p = await resolveLoc(); if (!A.validCall(c) || !p) return null;
         const com = comI.value; if (!printable(com) || /[|~]/.test(com)) return null;
         const [tbl, code] = symParts();
-        return { p, pkt: A.packet(c, A.positionPayload(p.lat, p.lon, { tbl, code, comment: com, compact: compact.checked, msgcap: msgcap.checked })) };
+        const payload = A.positionPayload(p.lat, p.lon, { tbl, code, comment: com, compact: compact.checked, msgcap: msgcap.checked });
+        return { p, payload, pkt: A.packet(c, payload) };
       };
       async function updatePreview() {
         cnt.textContent = `${msgI.value.length}/${MAXMSG}`;
         const m = msgPacket(), p = await posPacket();
         K.clear(prev).append(h('div', null, 'Message packet: ' + (m ? m.pkt : '—')), h('div', null, 'Position packet: ' + (p ? p.pkt : '—')));
+        const pathOk = A.validPath(pathI.value), calls = A.validCall(myCall());
+        playMsg.disabled = !(m && pathOk && calls); playPos.disabled = !(p && pathOk && calls); wavBtn.disabled = playMsg.disabled && playPos.disabled;
+        K.clear(rfPrev).append(h('div', null, 'On air (message): ' + (m && pathOk ? A.rfPacket(myCall(), m.payload, pathI.value) : '—')), h('div', null, 'On air (position): ' + (p && pathOk ? A.rfPacket(myCall(), p.payload, pathI.value) : '—')));
       }
       const updateAll = () => { updatePreview(); };
       [toI, msgI, locI, comI, symS, compact, msgcap].forEach(e => e.addEventListener('input', () => { store({ loc: locI.value, comment: comI.value, tbl: symParts()[0], code: symParts()[1], compact: compact.checked, msgcap: msgcap.checked }); updateAll(); }));
@@ -202,6 +255,31 @@
         if (r.ok && r.verified) { say(`Sent via ${r.server || 'APRS-IS server'} (login verified). APRS-IS does not acknowledge individual packets; a reply or ack from the other station appears on the next poll.`, 'ok'); return true; }
         if (r.ok) { say('Packet sent. This server did not reply, so neither the login nor delivery is confirmed. Check the Server log below, and a reply from the other station will show on the next poll.', 'warn'); return true; }
         say(r.error || ('Login was not verified: ' + r.logresp), 'bad'); return false;
+      }
+      // ---------- AUDIO TX ----------
+      const pathI = h('input', { class: 'inp mono', value: c0.path, spellcheck: false, style: { width: '190px' }, title: 'Digipeater path, e.g. WIDE1-1,WIDE2-1 (comma separated, up to 8)' });
+      const delayS = h('select', { class: 'inp', title: 'Lead-in before the data, so a radio that is slow to open its transmitter does not lose the start' }, ...[300, 400, 600, 1000].map(n => h('option', { value: n }, n + ' ms')));
+      delayS.value = String(c0.delay); if (delayS.value !== String(c0.delay)) delayS.value = '400';
+      const playMsg = h('button', { class: 'btn pri', onclick: () => playAudio('msg') }, K.icon('speaker', 15), 'Play message'), playPos = h('button', { class: 'btn pri', onclick: () => playAudio('pos') }, K.icon('speaker', 15), 'Play position');
+      const wavBtn = h('button', { class: 'btn', title: 'Save the audio as a .wav file', onclick: () => playAudio('wav') }, K.icon('download', 15), 'Save .wav'), stopBtn = h('button', { class: 'btn', onclick: () => stopAudio(true) }, 'Stop');
+      const rfPrev = h('div', { class: 'mono', style: { fontSize: '11px', wordBreak: 'break-all', margin: '4px 0', color: 'var(--mut, #6b7280)' } });
+      let actx = null, asrc = null;
+      const stopAudio = said => { try { asrc && (asrc.onended = null, asrc.stop()); } catch (e) { /* already stopped */ } try { actx && actx.close(); } catch (e) { /* ignore */ } asrc = actx = null; if (said) say('Stopped. Release the PTT key.'); };
+      [pathI, delayS].forEach(e => e.addEventListener('input', () => { store({ path: pathI.value.trim().toUpperCase(), delay: +delayS.value }); updateAll(); }));
+      async function playAudio(kind) {
+        if (!licence.checked) return say('Tick the licence box first: transmitting needs a licensed callsign that is yours.', 'bad');
+        const c = myCall(), pk = kind === 'msg' ? msgPacket() : kind === 'pos' ? await posPacket() : (msgPacket() || await posPacket());
+        if (!pk) return say('Fill in the message or the location first (see the on-air lines below).', 'bad');
+        const delayMs = +delayS.value || 400; let au;
+        try { au = A.audio(c, pk.payload, { path: pathI.value, rate: kind === 'wav' ? 22050 : 44100, delayMs }); } catch (e) { return say(e.message, 'bad'); }
+        const text = A.rfPacket(c, pk.payload, pathI.value);
+        if (kind === 'wav') { K.download('aprs-' + c + '.wav', A.wav(au.samples, 22050), 'audio/wav'); return say('Saved. Play it into your radio’s microphone input while keying PTT.', 'ok'); }
+        if (!(await K.ui.confirm(`Play this packet through the speaker (${au.seconds.toFixed(1)} s)?\n\n${text}\n\nHold your radio’s PTT key, press Play, and release PTT when it finishes. Use your own callsign, a clear channel, and keep the volume low enough not to overdrive the radio. APRS is public.${kind === 'pos' ? ' This shows your location to everyone.' : ''}`, { title: 'Play APRS packet', ok: 'Play' }))) return;
+        const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return say('This browser cannot play audio here.', 'bad');
+        stopAudio(); actx = new AC(); try { await actx.resume(); } catch (e) { /* some browsers resume on their own */ }
+        const tmp = actx.sampleRate === 44100 ? au.samples : A.audio(c, pk.payload, { path: pathI.value, rate: actx.sampleRate, delayMs }).samples;
+        const buf = actx.createBuffer(1, tmp.length, actx.sampleRate); buf.copyToChannel(tmp, 0); asrc = actx.createBufferSource(); asrc.buffer = buf; asrc.connect(actx.destination);
+        asrc.onended = () => { say('Finished. Release the PTT key.', 'ok'); stopAudio(); }; asrc.start(); say(`Playing ${au.seconds.toFixed(1)} s. Keep PTT held until it finishes.`);
       }
       async function sendMessage() {
         const m = msgPacket();
@@ -229,7 +307,12 @@
           h('label', { class: 'row', style: { gap: '4px' } }, compact, 'Compact (compressed) position'),
           h('label', { class: 'row', style: { gap: '4px' } }, msgcap, 'Show as message-capable (=)'),
           h('button', { class: 'btn pri', onclick: sendPosition }, 'Send position')),
-        prev, sentBox);
+        prev,
+        h('h4', { style: { margin: '14px 0 6px' } }, 'Send by radio (play through the speaker)'),
+        h('div', { class: 'mut', style: { fontSize: '12px', marginBottom: '6px' } }, 'Plays the packet above as 1200-baud audio. Hold the radio’s PTT key, press Play, release when it ends. No internet needed. Needs a licensed callsign.'),
+        h('div', { class: 'row', style: { flexWrap: 'wrap', gap: '8px' } }, h('span', { class: 'mut' }, 'Path'), pathI, h('span', { class: 'mut' }, 'Lead-in'), delayS),
+        h('div', { class: 'row', style: { flexWrap: 'wrap', gap: '8px', marginTop: '6px' } }, playMsg, playPos, wavBtn, stopBtn), rfPrev,
+        sentBox);
 
       // ---------- INBOX / POLL ----------
       const inboxBox = h('div'), autoS = h('select', { class: 'inp' }, ...[['0', 'Off'], ['1', 'Every 1 min'], ['2', 'Every 2 min'], ['5', 'Every 5 min'], ['15', 'Every 15 min']].map(o => h('option', { value: o[0] }, o[1])));
@@ -301,7 +384,7 @@
         h('label', { class: 'row', style: { gap: '6px', margin: '8px 0 2px', fontSize: '12px' } }, licence, 'I am a licensed radio amateur using my own callsign (needed to send)'),
         status, tabs, sendPane, inboxPane, decPane, logBox,
         h('div', { class: 'mut', style: { fontSize: '11px', marginTop: '12px' } }, 'APRS packets are public. Nothing connects until you press a button. Position beacons show your location to everyone. The passcode is calculated from your callsign and is not a secret.')));
-      win.cleanup(() => { clearInterval(autoTimer); });
+      win.cleanup(() => { clearInterval(autoTimer); stopAudio(); });
       updPass(); showTab(); drawInbox(); updateAll();
       return win;
     },

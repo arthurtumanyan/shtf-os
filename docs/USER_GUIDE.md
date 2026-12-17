@@ -1,6 +1,6 @@
 # SHTF OS User Guide
 
-**Version 0.9.0** · © 2026 Scot D Forshaw · Apache-2.0 · Toridion
+**Version 0.10.0** · © 2026 Scot D Forshaw · Apache-2.0 · Toridion
 
 SHTF OS is a small, signed, self-contained "operating system" that runs in a web browser. It is one HTML file. You open it, check that it is genuine, unlock an encrypted vault, and work with a set of built-in apps. It is designed for the day your normal computer, network or cloud account is gone: ransomware, fire, theft, a hack.
 
@@ -100,6 +100,8 @@ If you forgot the passphrase, use a recovery key (section 5.6).
 | Compact | Make a copy that keeps only the newest version of each file |
 | Lock | Lock the vault and clear its key from memory |
 
+With a file selected, the buttons above the list act on it: Open, Open with…, Hex, Download, History, **Copy to…** (another mounted vault), **Move…** and **Copy…** (a folder in this vault), Rename and Delete.
+
 The status bar shows the file name, number of files, whether there are unsaved changes, and the **head** of the hash chain. Write down the head value after each important save: if an old copy of the vault is ever swapped in, the head will not match.
 
 ### 5.5 Saving, auto-save and auto-lock
@@ -140,6 +142,11 @@ Layering helps most when different people hold the passphrases. Opening every la
 
 Click a column heading (Name, Size, Modified) or the **Type** button to sort; click again to reverse. **View** switches between Details, Folders (a collapsible tree) and Compact. Type in **Filter by name** to narrow the list; tick **inside files** to also search the text inside text files. The sort and view are remembered in the home vault.
 
+### 5.11 Moving and copying files into folders
+
+Folders are part of a file's name, so a folder exists as long as a file is inside it. Select a file and press **Move…** or **Copy…**, then choose a folder from the list, the top level, or **New folder…** (use `/` for nested folders such as `Reports/2026`). A copy into the same folder is named `name copy.ext`. If the destination already exists you are asked before it is replaced; the old version stays in the vault history. In the **Folders** view you can also drag a file onto a folder to move it, or hold Alt to copy.
+
+
 ## 6. The apps
 
 ### 6.1 Text
@@ -173,6 +180,7 @@ A binary editor for inspecting or repairing files. Toolbar: **New, Open** (local
 Four ways to connect:
 
 - **Local shell**: a recovery shell that works on the active vault. Type `help` for the list. Commands include `ls`, `cat`, `head`, `tail`, `wc`, `grep`, `hexdump`, `sha256sum`, `stat`, `echo TEXT > FILE`, `cp`, `mv`, `rm`, `open`, `hex`, `export`, `history`, `vaults`, `use N`, `unlock`, `lock`, `sync-time`, `date`, `fingerprint`, `version` and `clear`.
+  `cp [-r] [-f] SOURCE… DEST` and `mv [-f] SOURCE… DEST` accept a folder as the destination (`cp a.txt Reports/`), several sources, and whole folders (`cp -r Reports Backup`; `mv` moves folders without `-r`). They stop if a destination file exists unless you add `-f`.
 - **WebSocket…**: connect to a gateway. Two protocols: `ttyd` (default URL `ws://localhost:7681/ws`) or `raw`. The standard build only allows `localhost` and `127.0.0.1`. The net build allows any host and asks first if the address is not private.
 - **Serial…**: connect to a device on a serial port using Web Serial (Chrome and Edge). Baud rates from 9600 to 921600; the default is 115200. Use it for boards, radios and other serial consoles.
 - **SSH…**: shows help only. A browser cannot make a raw SSH connection. To reach a remote machine, run a gateway on a computer you trust, for example:
@@ -183,7 +191,9 @@ Four ways to connect:
 
 ### 6.6 Images
 
-An image viewer. Toolbar: **Open, Fit, 1:1**, zoom in and out, **Rotate, Download**, and next/previous. Scroll to zoom.
+An image viewer. Toolbar: **Open, Fit, 1:1**, zoom in and out, **Rotate, Edit, Download**, and next/previous. Scroll to zoom.
+
+**Edit** (png, jpg, webp, gif, bmp and avif, up to 24 megapixels) opens basic tools on the picture: **Pencil** (colour and width), **Text** (click where it goes), **Invert**, **Grey**, **Bright +/−**, **Contrast +/−**, **Rotate**, and **Undo** (Ctrl+Z). **Save** replaces the file (the old version stays in the vault history); **Save as…** writes a new file. A gif is edited as its first frame. **Done** returns to the viewer.
 
 ### 6.7 Player
 
@@ -235,6 +245,7 @@ Send and receive APRS messages and position beacons through an APRS-IS internet 
 - **Licence:** tick the box to confirm you are a licensed radio amateur using your own callsign. Sending is blocked until you do.
 - **Send a message:** enter the To callsign and up to 67 characters of plain text (no `{`, `|` or `~`). The app shows the exact packet and asks you to confirm. Messages are numbered so the other station can acknowledge them.
 - **Send a compact position:** enter a locator (for example IO94tg), `lat,lon`, an airport code or a city, or press **From Locator**. Add a comment (up to 43 characters) and choose a symbol. The packet uses the compact (compressed) position format by default. A position beacon shows your location publicly on aprs.fi and similar sites.
+- **Send by radio (speaker):** plays the message or position above as 1200-baud AFSK audio, so a radio can send it without a TNC. Tick the licence box, check the on-air line (it uses the digipeater **Path**, default `WIDE1-1,WIDE2-1`), key the radio's PTT, press **Play message** or **Play position**, and release PTT when it finishes. **Lead-in** is the length of the preamble before the data, which gives the radio time to open its transmitter. **Save .wav** writes the audio to a file instead. Play buttons are enabled once the callsign and the message or location are valid. Turn the volume down enough not to overdrive the radio. No internet is needed. Receiving by microphone is not included.
 - **Inbox / Poll:** **Poll now** connects, asks the server for messages addressed to your callsign and listens for the set time (default 20 seconds), then disconnects. APRS-IS does not store messages, so you only receive messages that arrive while you are listening. **Auto-poll** repeats this every 1, 2, 5 or 15 minutes while the window is open. It is **off by default** and always starts off. **Reply** fills the To box; **Ack** sends an acknowledgement; **Save inbox to vault** appends to `Logs/aprs-messages.csv`. When the other station acknowledges your message, it shows as acked in the Sent list.
 - **Decode:** paste packets copied from a radio, a TNC log or the APRS-IS feed. It decodes plain and compressed positions, messages, status, objects and basic weather. **Use position** passes a decoded position to Weather and Locator.
 - **Server log:** the Send and Inbox tabs share a collapsible log at the bottom that shows exactly what was sent to the server and what came back. If a server gives no reply, the app says the send is unconfirmed. Some APRS-IS WebSocket ports are send-only, so polling there may return nothing.
@@ -305,7 +316,7 @@ An empty chart that you fill in yourself, in the spirit of an old handheld GPS. 
 - **Route**: click points in order (a click near a waypoint snaps to it), then **Save route**. **Routes** list: Show, Legs (bearing and distance of each leg), Reverse, Delete.
 - **Measure**: click points to see the total distance and the last leg's bearing. **Save as route** keeps it.
 - **Locate me** shows your position from the browser (the browser asks permission; accuracy is shown as a circle). **Record** lays breadcrumbs as a track, one point at least every 10 metres (change in More…), ignoring fixes worse than 150 m. Recording and locating work only while the Map window is open; a background tab may be slowed by the browser. Tracks are saved every couple of minutes and when you stop.
-- **Image…** places your own map image: a scan, a screenshot, a camera photo. Choose the file, then either type the top-left and bottom-right corner positions, press **Fill from the current view**, or click two known points on the picture (A and B), type their positions and press **Fill corners**. The picture is placed north-up. Hide, re-position or remove images from the **Images** list.
+- **Image…** places your own map image: a scan, a screenshot, a camera photo. Choose the file, then either type the top-left and bottom-right corner positions, press **Fill from the current view**, or click two known points on the picture (A and B), type their positions and press **Fill corners**. In the calibration preview, scroll or pinch to zoom, drag to pan, **Fit** shows the whole picture, and **Set A** / **Set B** choose which point the next click sets, so you can zoom right in for an accurate click. The picture is placed north-up. Hide, re-position or remove images from the **Images** list.
 - **Go to…** centres the map on a position. **More…** has the distance / bearing / projection tool (distance and both bearings between two positions, or a new position from a start, a bearing and a distance), setting your position by hand, units, coordinate format (decimal, degrees-minutes, Maidenhead locator), labels, grid, and breadcrumb spacing.
 - **Import…** reads GPX (waypoints, routes and tracks), or CSV (with or without a header; latitude and longitude columns, optional name, note and time). CSV positions can be imported as waypoints, one route, or one track; the Locator's `Logs/positions.csv` imports as a track. **Export…** writes GPX or a waypoint CSV, to a download or into the vault. Double-clicking a `.gpx` file in Vault imports it into the Map.
 

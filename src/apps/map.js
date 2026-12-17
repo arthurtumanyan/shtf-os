@@ -367,10 +367,42 @@
       async function tileDialog(bm, t0) {
         const nw = h('input', { class: 'inp mono', placeholder: 'Top-left corner, e.g. 54.30, -0.45', value: t0 ? fmtLL({ lat: t0.n, lon: t0.w }, 'dd') : '' }), se = h('input', { class: 'inp mono', placeholder: 'Bottom-right corner', value: t0 ? fmtLL({ lat: t0.s, lon: t0.e }, 'dd') : '' });
         const nameI = h('input', { class: 'inp', value: t0 ? t0.name : 'Map image', maxlength: 80 });
-        const scale = Math.min(1, 380 / bm.width), pv = h('canvas', { width: Math.round(bm.width * scale), height: Math.round(bm.height * scale), style: { maxWidth: '100%', cursor: 'crosshair', border: '1px solid var(--bd)', display: 'block', marginTop: '6px' } });
+        const PW = 480, PH = 300, pv = h('canvas', { width: PW, height: PH, style: { maxWidth: '100%', cursor: 'crosshair', border: '1px solid var(--bd)', display: 'block', touchAction: 'none', background: '#0b1426' } });
+        // calibration preview: pan with drag, zoom with wheel / pinch / buttons. v = image pixel at the canvas centre, z = canvas px per image px.
+        const fitZ = Math.min(PW / bm.width, PH / bm.height), pvw = { x: bm.width / 2, y: bm.height / 2, z: fitZ }, ZMAX = 40;
+        const clampV = () => { pvw.z = Math.max(fitZ * 0.5, Math.min(ZMAX, pvw.z)); pvw.x = Math.max(0, Math.min(bm.width, pvw.x)); pvw.y = Math.max(0, Math.min(bm.height, pvw.y)); };
+        const toImg = (cx, cy) => ({ x: pvw.x + (cx - PW / 2) / pvw.z, y: pvw.y + (cy - PH / 2) / pvw.z });
+        const toCan = (x, y) => ({ x: PW / 2 + (x - pvw.x) * pvw.z, y: PH / 2 + (y - pvw.y) * pvw.z });
         const A = { px: null, ll: h('input', { class: 'inp mono', placeholder: 'Position of point A' }) }, B = { px: null, ll: h('input', { class: 'inp mono', placeholder: 'Position of point B' }) };
-        const drawPv = () => { const c = pv.getContext('2d'); c.drawImage(bm, 0, 0, pv.width, pv.height); [['A', A], ['B', B]].forEach(([k, o]) => { if (o.px) { c.fillStyle = '#e03131'; c.beginPath(); c.arc(o.px.x * scale, o.px.y * scale, 5, 0, 6.2832); c.fill(); c.fillStyle = '#fff'; c.font = 'bold 13px system-ui'; c.fillText(k, o.px.x * scale + 8, o.px.y * scale - 6); } }); };
-        let which = 'A'; pv.addEventListener('click', e => { const r = pv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * bm.width, y = (e.clientY - r.top) / r.height * bm.height; (which === 'A' ? A : B).px = { x, y }; which = which === 'A' ? 'B' : 'A'; drawPv(); });
+        const drawPv = () => {
+          const c = pv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#0b1426'; c.fillRect(0, 0, PW, PH);
+          c.imageSmoothingEnabled = pvw.z < 3; c.setTransform(pvw.z, 0, 0, pvw.z, PW / 2 - pvw.x * pvw.z, PH / 2 - pvw.y * pvw.z); c.drawImage(bm, 0, 0); c.setTransform(1, 0, 0, 1, 0, 0);
+          [['A', A], ['B', B]].forEach(([k, o]) => { if (!o.px) return; const q = toCan(o.px.x, o.px.y);
+            c.strokeStyle = '#e03131'; c.lineWidth = 2; c.beginPath(); c.moveTo(q.x - 11, q.y); c.lineTo(q.x - 3, q.y); c.moveTo(q.x + 3, q.y); c.lineTo(q.x + 11, q.y); c.moveTo(q.x, q.y - 11); c.lineTo(q.x, q.y - 3); c.moveTo(q.x, q.y + 3); c.lineTo(q.x, q.y + 11); c.stroke();
+            c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.lineWidth = 3; c.font = 'bold 13px system-ui'; c.strokeText(k, q.x + 8, q.y - 7); c.fillText(k, q.x + 8, q.y - 7); });
+          zl.textContent = (pvw.z / fitZ).toFixed(pvw.z / fitZ < 10 ? 1 : 0) + '×  ·  setting point ' + which;
+        };
+        let which = 'A'; const zl = h('span', { class: 'mut', style: { fontSize: '12px', marginLeft: 'auto' } });
+        const zoomAt = (cx, cy, f) => { const b = toImg(cx, cy); pvw.z *= f; clampV(); pvw.x = b.x - (cx - PW / 2) / pvw.z; pvw.y = b.y - (cy - PH / 2) / pvw.z; clampV(); drawPv(); };
+        const rel = e => { const r = pv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * PW, y: (e.clientY - r.top) / r.height * PH }; };
+        const pts = new Map(); let dn = null, moved = false, pinch = 0;
+        pv.addEventListener('pointerdown', e => { pv.setPointerCapture(e.pointerId); pts.set(e.pointerId, rel(e)); dn = rel(e); moved = false; pinch = 0; });
+        pv.addEventListener('pointermove', e => {
+          if (!pts.has(e.pointerId)) return; const prev = pts.get(e.pointerId), p = rel(e); pts.set(e.pointerId, p);
+          if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, d / pinch); pinch = d; moved = true; return; }
+          if (Math.hypot(p.x - dn.x, p.y - dn.y) > 4) moved = true;
+          if (moved) { pvw.x -= (p.x - prev.x) / pvw.z; pvw.y -= (p.y - prev.y) / pvw.z; clampV(); drawPv(); }
+        });
+        const up = e => { if (!pts.has(e.pointerId)) return; const wasOne = pts.size === 1; pts.delete(e.pointerId); pinch = 0;
+          if (wasOne && !moved && e.type === 'pointerup') { const q = rel(e), im = toImg(q.x, q.y); if (im.x >= 0 && im.y >= 0 && im.x <= bm.width && im.y <= bm.height) { (which === 'A' ? A : B).px = im; which = which === 'A' ? 'B' : 'A'; drawPv(); } } };
+        pv.addEventListener('pointerup', up); pv.addEventListener('pointercancel', up);
+        pv.addEventListener('wheel', e => { e.preventDefault(); const q = rel(e); zoomAt(q.x, q.y, e.deltaY < 0 ? 1.25 : 0.8); }, { passive: false });
+        const zb = (t, title, fn) => h('button', { class: 'btn sm', title, onclick: fn }, t);
+        const pvBox = h('div', { style: { marginTop: '6px' } },
+          h('div', { style: { display: 'flex', gap: '6px', alignItems: 'center', marginBottom: '6px', flexWrap: 'wrap' } },
+            zb('Set A', 'Next click sets point A', () => { which = 'A'; drawPv(); }), zb('Set B', 'Next click sets point B', () => { which = 'B'; drawPv(); }),
+            zb('＋', 'Zoom in', () => zoomAt(PW / 2, PH / 2, 1.6)), zb('−', 'Zoom out', () => zoomAt(PW / 2, PH / 2, 1 / 1.6)), zb('Fit', 'Show the whole picture', () => { pvw.x = bm.width / 2; pvw.y = bm.height / 2; pvw.z = fitZ; drawPv(); }), zl), pv);
+
         const apply = () => {
           try {
             if (!A.px || !B.px) throw new Error('Click two points on the picture first (A then B)'); const a = parseCoord(A.ll.value), b = parseCoord(B.ll.value);
@@ -384,7 +416,7 @@
         let out = null;
         const ok = await K.ui.modal({ title: t0 ? 'Map image position' : 'Place map image', width: 520, cancelValue: false,
           content: h('div', { style: { maxHeight: '70vh', overflow: 'auto' } }, lab('Name', nameI), h('div', { class: 'mut', style: { fontSize: '12px', marginBottom: '6px' } }, `Image ${bm.width} × ${bm.height}. The picture is placed north-up between two corners.`), lab('Top-left corner (north-west)', nw), lab('Bottom-right corner (south-east)', se), h('button', { class: 'btn sm', onclick: useView }, 'Fill from the current view'),
-            h('div', { style: { marginTop: '12px', borderTop: '1px solid var(--bd)', paddingTop: '8px' } }, h('b', null, 'Or calibrate with two known points'), h('div', { class: 'mut', style: { fontSize: '12px' } }, 'Click point A, then point B on the picture (for example two crossroads), type their positions, then press Fill corners.'), pv, lab('Point A', A.ll), lab('Point B', B.ll), h('button', { class: 'btn sm', onclick: apply }, 'Fill corners'))),
+            h('div', { style: { marginTop: '12px', borderTop: '1px solid var(--bd)', paddingTop: '8px' } }, h('b', null, 'Or calibrate with two known points'), h('div', { class: 'mut', style: { fontSize: '12px' } }, 'Zoom in and drag the picture to find two sharp points far apart (for example two crossroads). Click point A, then point B, type their positions, then press Fill corners. Wheel or pinch zooms, drag pans. Click again to replace a point.'), pvBox, lab('Point A', A.ll), lab('Point B', B.ll), h('button', { class: 'btn sm', onclick: apply }, 'Fill corners'))),
           buttons: [{ label: 'Cancel', value: false }, { label: t0 ? 'Save' : 'Place on map', value: true, primary: true, validate: () => { try { const a = parseCoord(nw.value), b = parseCoord(se.value); if (!(a.lat > b.lat && a.lon < b.lon)) throw new Error('Top-left must be north-west of bottom-right'); if (a.lat - b.lat > 30 || b.lon - a.lon > 60) throw new Error('That area is too large for a flat map'); out = { name: nameI.value.trim() || 'Map image', n: a.lat, w: a.lon, s: b.lat, e: b.lon }; return true; } catch (e) { K.ui.toast(e.message, 'warn'); return false; } } }] });
         return ok ? out : null;
       }

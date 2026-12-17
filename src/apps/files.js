@@ -5,12 +5,51 @@
 (() => {
   const K = SHTF, { h } = K, F = K.vaultFlows;
 
+  // Copy / move inside one vault. Folders are just name prefixes, so a folder is every file under "dir/".
+  // dest may be an existing folder (or end in "/"), in which case the file keeps its base name.
+  const fops = {
+    folders(V) { const s = new Set(); for (const f of V.list()) { const p = f.name.split('/'); p.pop(); let a = ''; for (const d of p) { a += d + '/'; s.add(a); } } return [...s].sort(); },
+    isDir(V, n) { const d = n.replace(/\/+$/, '') + '/'; return V.list().some(f => f.name.startsWith(d)); },
+    plan(V, srcs, dest, recursive) {
+      const files = V.list().map(f => f.name), out = [];
+      const toDir = dest.endsWith('/') || fops.isDir(V, dest) || srcs.length > 1;
+      const base = dest.replace(/\/+$/, '');
+      for (const s of srcs) {
+        const sn = s.replace(/\/+$/, '');
+        if (files.includes(sn)) out.push([sn, toDir ? (base ? base + '/' : '') + K.base(sn) : base]);
+        else if (files.some(n => n.startsWith(sn + '/'))) {
+          if (!recursive) throw new Error(s + ': is a folder (use -r to copy a whole folder)');
+          const target = toDir && !(srcs.length === 1 && !dest.endsWith('/') && !fops.isDir(V, dest)) ? (base ? base + '/' : '') + K.base(sn) : base;
+          if (target === sn || target.startsWith(sn + '/')) throw new Error(s + ': cannot go into itself');
+          for (const n of files) if (n.startsWith(sn + '/')) out.push([n, target + n.slice(sn.length)]);
+        } else throw new Error(s + ': no such file');
+      }
+      for (const [a, b] of out) { if (!b || b.endsWith('/') || b.includes('//') || b.split('/').some(x => x === '..' || x === '.' || x === '')) throw new Error('bad destination name: ' + b); if (b.length > 240) throw new Error('name too long'); }
+      const seen = new Set(); for (const [, b] of out) { if (seen.has(b)) throw new Error('two files would both become ' + b); seen.add(b); }
+      return out;
+    },
+    async run(V, plan, move, force) {
+      const clash = plan.filter(([a, b]) => a !== b && V.has(b));
+      if (clash.length && !force) throw new Error(clash[0][1] + ' already exists' + (clash.length > 1 ? ` (and ${clash.length - 1} more)` : '') + ' — nothing was changed');
+      let n = 0;
+      for (const [a, b] of plan) {
+        if (a === b) continue;
+        const f = await V.get(a);
+        await V.put(b, f.bytes.slice(), f.meta.mime, { mtime: f.meta.mtime });
+        if (move) await V.del(a);
+        n++;
+      }
+      return n;
+    },
+  };
+  K.lib = Object.assign(K.lib || {}, { fops });
+
   K.registerApp({
     id: 'files', name: 'Vault', icon: 'vault', single: true, desc: 'Encrypted file vault',
     open() {
       const win = K.openWindow({ title: 'Vault', icon: 'vault', appId: 'files', w: 800, h: 500, minW: 560, minH: 300 });
       const cur = () => K.mount.active();
-      let sel = null;
+      let sel = null, dragName = null;
       const blobs = new Map();
       const list = h('div', { class: 'scroll' }), status = h('div', { class: 'statusbar' }), bar = h('div', { class: 'toolbar' });
       // filter box, "inside files" toggle and view menu are created once so typing never loses focus
@@ -31,7 +70,7 @@
       inside.querySelector('input').addEventListener('change', e => { byContent = e.target.checked; runFilter(); });
       viewSel.addEventListener('change', () => { K.settings.fileView = viewSel.value; prefs(); render(); });
       win.body.append(bar, list, status);
-      const dropHint = h('div', { class: 'mut', style: { fontSize: '12px' } }, 'Drag files or folders anywhere onto this window to encrypt them into the vault. Drag a row out to your desktop (Chrome/Edge) or use Download.');
+      const dropHint = h('div', { class: 'mut', style: { fontSize: '12px' } }, 'Drag files or folders anywhere onto this window to encrypt them into the vault. Drag a row out to your desktop (Chrome/Edge) or use Download. In Folders view, drag a file onto a folder to move it (hold Alt to copy).');
 
       const revoke = () => { blobs.forEach(b => URL.revokeObjectURL(b.url)); blobs.clear(); };
       win.cleanup(revoke);
@@ -68,6 +107,22 @@
         const before = v.toBlob().size, r = await v.compact();
         const ok = await K.ui.confirm(`Create a compact copy of “${v.label()}”?\n\nKeeps only the newest version of each file: ${r.dropped} older record(s) dropped, ${K.fmtSize(before)} → ${K.fmtSize(r.blob.size)}. Same passphrase. The original stays untouched and keeps its full history. The copy has a NEW head fingerprint (${K.grp(r.head.slice(0, 16))}…).`, { title: 'Compact copy', ok: 'Download copy' });
         if (ok) K.download(v.label() + '-compact.shtfvault', r.blob);
+      }
+      async function moveFlow(v, name, move) {
+        const dirs = fops.folders(v), cur = name.includes('/') ? name.slice(0, name.lastIndexOf('/') + 1) : '';
+        const items = [{ label: '/  (top level)', value: '' }, ...dirs.map(d => ({ label: d, value: d })), { label: '＋ New folder…', value: '\0new' }];
+        let d = await K.ui.pick((move ? 'Move “' : 'Copy “') + K.base(name) + '” to folder…', items);
+        if (d == null) return;
+        if (d === '\0new') { d = await K.ui.prompt('New folder', 'Folder path (use / for nested folders)', cur); if (!d) return; d = d.replace(/^\/+|\/+$/g, '') + '/'; if (d === '/') d = ''; }
+        let dest = d + K.base(name);
+        if (!move && dest === name) { const m = /^(.*?)(\.[^./]+)?$/.exec(K.base(name)); dest = d + m[1] + ' copy' + (m[2] || ''); }
+        if (dest === name) return K.ui.toast('Already there');
+        try {
+          const plan = [[name, dest]];
+          if (v.has(dest) && !(await K.ui.confirm(`“${dest}” already exists. Replace it? The old version stays in the vault history.`, { ok: 'Replace', danger: true }))) return;
+          await fops.run(v, plan, move, true);
+          sel = dest; K.ui.toast((move ? 'Moved to ' : 'Copied to ') + dest, 'ok');
+        } catch (e) { K.ui.alert(e.message || String(e)); }
       }
       async function copyTo(v, name) {
         const others = K.vaults.filter(x => x !== v && x.state === 'open');
@@ -129,7 +184,8 @@
           act('Open', 'open', () => K.openFile(sel, v)), act('Open with…', 'plug', () => K.openWith(sel, v), { title: 'Choose an app, and optionally always use it for this file type' }),
           ...(sel && K.ext(sel) === 'bas' ? [act('Run', 'play', () => K.launch('run', { name: sel, vault: v }))] : []), act('Hex', 'hex', () => K.launch('hex', { name: sel, vault: v })),
           act('Download', 'download', async () => { const f = await v.get(sel); K.download(K.base(sel), f.bytes, f.meta.mime); }),
-          act('History', 'history', () => showHistory(v, sel)), act('Copy to…', 'copy', () => copyTo(v, sel)),
+          act('History', 'history', () => showHistory(v, sel)), act('Copy to…', 'copy', () => copyTo(v, sel), { title: 'Copy to another mounted vault' }),
+          act('Move…', 'folder', () => moveFlow(v, sel, true), { title: 'Move into a folder in this vault' }), act('Copy…', 'copy', () => moveFlow(v, sel, false), { title: 'Make a copy in a folder in this vault' }),
           act('Rename', 'text', async () => { const n = await K.ui.prompt('Rename', 'New name (use / for folders)', sel); if (n && n !== sel) await v.rename(sel, n); }),
           act('Delete', 'trash', async () => { if (await K.ui.confirm(`Delete “${sel}”? Older versions stay in the vault history.`, { ok: 'Delete', danger: true })) await v.del(sel); }, { dng: true }));
         viewSel.value = K.settings.fileView;
@@ -151,11 +207,12 @@
           tr.addEventListener('dblclick', () => K.openFile(f.name, v));
           tr.addEventListener('pointerenter', () => { if (f.size < 64e6) prepare(f.name).catch(() => {}); });
           tr.addEventListener('dragstart', e => {
+            dragName = f.name; e.dataTransfer.setData('text/plain', f.name); e.dataTransfer.effectAllowed = 'copyMove';
             const b = blobs.get(v.id + '|' + f.name);
-            if (!b) { e.preventDefault(); prepare(f.name).then(() => K.ui.toast('Decrypted — drag again'), () => {}); return; }
-            e.dataTransfer.setData('DownloadURL', `${b.mime}:${K.base(f.name).replace(/:/g, '_')}:${b.url}`);
-            e.dataTransfer.effectAllowed = 'copy';
+            if (b) e.dataTransfer.setData('DownloadURL', `${b.mime}:${K.base(f.name).replace(/:/g, '_')}:${b.url}`);
+            else if (f.size < 64e6) prepare(f.name).catch(() => {});
           });
+          tr.addEventListener('dragend', () => { dragName = null; });
           return tr;
         };
         const tbody = h('tbody');
@@ -170,6 +227,14 @@
               const key = path + d + '/', open = words.length || !closedDirs.has(key);
               const tr = h('tr', { class: 'dir' }, h('td', { style: { paddingLeft: (10 + depth * 16) + 'px' } }, (open ? '▾ ' : '▸ ') + d + '/'), h('td', null, K.fmtSize(sub.size)), ...(view === 'compact' ? [] : [h('td', null, K.fmtDate(sub.mt)), h('td', null, sub.c + ' file' + (sub.c === 1 ? '' : 's'))]));
               tr.addEventListener('click', () => { if (closedDirs.has(key)) closedDirs.delete(key); else closedDirs.add(key); render(); });
+              tr.addEventListener('dragover', e => { if (dragName) { e.preventDefault(); tr.classList.add('sel'); } });
+              tr.addEventListener('dragleave', () => tr.classList.remove('sel'));
+              tr.addEventListener('drop', async e => {
+                tr.classList.remove('sel'); if (!dragName) return; e.preventDefault(); e.stopPropagation();
+                const from = dragName, dest = key + K.base(from); dragName = null;
+                if (dest === from) return;
+                try { if (v.has(dest) && !(await K.ui.confirm(`“${dest}” already exists. Replace it? The old version stays in the vault history.`, { ok: 'Replace', danger: true }))) return; await fops.run(v, [[from, dest]], !e.altKey, true); sel = dest; K.ui.toast((e.altKey ? 'Copied to ' : 'Moved to ') + dest, 'ok'); } catch (er) { K.ui.alert(er.message || String(er)); }
+              });
               tbody.append(tr); if (open) walkTree(sub, key, depth + 1);
             }
             n.files.forEach(f => tbody.append(mkRow(f, K.base(f.name), depth)));
