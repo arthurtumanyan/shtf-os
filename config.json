@@ -1,7 +1,7 @@
 {
   "name": "SHTF OS",
-  "version": "0.10.0",
-  "built": "2026-12-17",
+  "version": "0.11.0",
+  "built": "2026-12-20",
   "timeSources": [
     {
       "url": "https://worldtimeapi.org/api/timezone/Etc/UTC",
@@ -44,13 +44,16 @@
     "apps/aprs",
     "apps/clock",
     "apps/auth",
-    "apps/system"
+    "apps/system",
+    "apps/host"
   ],
   "connect": [
     "ws://localhost:*",
     "ws://127.0.0.1:*",
     "wss://localhost:*",
-    "wss://127.0.0.1:*"
+    "wss://127.0.0.1:*",
+    "http://127.0.0.1:8080",
+    "http://localhost:8080"
   ],
   "weather": {
     "hosts": [

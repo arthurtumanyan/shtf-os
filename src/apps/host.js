@@ -1,0 +1,177 @@
+// SHTF OS — © 2026 Scot D Forshaw. SPDX-License-Identifier: Apache-2.0
+'use strict';
+// Host: network status, ping, power off / restart and a diagnostics report for the machine
+// SHTF OS is running on. It talks to the host bridge of the SHTF OS USB image (a loopback CGI on
+// the same origin). The app is registered only when the page is served from http://127.0.0.1:8080
+// (or localhost:8080) and the bridge answers a capabilities request; anywhere else it does not exist.
+(() => {
+  const K = SHTF, { h } = K;
+  const ENDPOINT = '/cgi-bin/host';
+  const local = location.protocol === 'http:' && (location.host === '127.0.0.1:8080' || location.host === 'localhost:8080');
+  let caps = null, token = null;
+
+  const timed = ms => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); return { signal: c.signal, done: () => clearTimeout(t) }; };
+  async function get(q, ms = 2000) {
+    const t = timed(ms);
+    try {
+      const r = await fetch(ENDPOINT + '?action=' + q, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: t.signal });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.json();
+    } finally { t.done(); }
+  }
+  // One request to an action. Resolves to {ok:true,result} or {ok:false,error}; never throws.
+  async function call(action, args, ms = 15000, retry = true) {
+    if (!token) {
+      try { token = (await get('session')).token; } catch (e) { return { ok: false, error: 'unreachable' }; }
+      if (typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token)) { token = null; return { ok: false, error: 'unreachable' }; }
+    }
+    const t = timed(ms);
+    try {
+      const r = await fetch(ENDPOINT, {
+        method: 'POST', cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: t.signal,
+        headers: { 'Content-Type': 'application/json', 'X-SHTF-Token': token },
+        body: JSON.stringify(args ? { action, args } : { action }),
+      });
+      const j = await r.json().catch(() => ({ ok: false, error: 'bad_reply' }));
+      if (r.status === 403 && j.error === 'bad_token' && retry) { token = null; t.done(); return call(action, args, ms, false); }
+      return j;
+    } catch (e) { return { ok: false, error: e.name === 'AbortError' ? 'timeout' : 'unreachable' }; }
+    finally { t.done(); }
+  }
+  const WHY = {
+    rate_limited: 'Too many requests. Wait a few seconds and try again.',
+    bad_argument: 'That value was not accepted.',
+    timeout: 'The computer did not answer in time.',
+    unreachable: 'The host bridge did not answer.',
+    bad_token: 'The host bridge refused this session. Reload SHTF OS.',
+    failed: 'The action failed on the computer.',
+  };
+  const why = r => WHY[r.error] || ('Failed: ' + (r.error || 'unknown'));
+
+  const has = a => !!caps && caps.actions.includes(a);
+  const fmtUp = s => { const d = Math.floor(s / 86400), hr = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return (d ? d + ' d ' : '') + (d || hr ? hr + ' h ' : '') + m + ' min'; };
+  const kib = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' GiB' : n >= 1024 ? Math.round(n / 1024) + ' MiB' : n + ' KiB';
+  const validHost = x => typeof x === 'string' && x.length > 0 && x.length <= 253 && !/[^A-Za-z0-9.:-]/.test(x)
+    && (/^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(x) || (/^[0-9A-Fa-f:]{2,45}$/.test(x) && (x.match(/:/g) || []).length >= 2));
+  const pre = () => h('pre', { class: 'mono', style: { whiteSpace: 'pre-wrap', wordBreak: 'break-all', fontSize: '11.5px', margin: '8px 0 0', maxHeight: '260px', overflow: 'auto' } });
+
+  function open() {
+    const win = K.openWindow({ title: 'Host', icon: 'host', appId: 'host', w: 660, h: 620, minW: 440 });
+    const root = h('div', { class: 'sys scroll' });
+    win.body.append(root);
+    let gateway = '';
+
+    // ---------------------------------------------------------------- status
+    if (has('status')) {
+      const box = h('div', { class: 'mut' }, 'Reading…');
+      const when = h('span', { class: 'mut', style: { fontSize: '11px' } }, '');
+      const draw = s => {
+        const rows = [['Image', s.image || '—'], ['Host name', s.hostname || '—'], ['Up for', fmtUp(s.uptime_s || 0)], ['Clock (UTC)', s.time || '—'],
+          ['Gateway', s.gateway || 'none'], ['DNS', (s.dns || []).join(', ') || 'none']];
+        if (s.data_free_kib != null) rows.push(['SHTF_DATA free', kib(s.data_free_kib)]);
+        if (caps.features && caps.features.battery) rows.push(['Battery', (s.batteries || []).map(b => b.percent + '% ' + b.status).join(', ') || '—']);
+        const wifi = !!(caps.features && caps.features.wifi);
+        K.clear(box).append(
+          h('div', { class: 'kv' }, rows.flatMap(([k, v]) => [h('b', null, k), h('span', null, v)])),
+          h('table', { class: 'tbl', style: { marginTop: '10px' } },
+            h('thead', null, h('tr', null, ['Interface', 'State', 'Addresses'].concat(wifi ? ['Wi-Fi'] : []).map(t => h('th', null, t)))),
+            h('tbody', null, (s.interfaces || []).map(i => h('tr', null,
+              h('td', null, i.name), h('td', { class: i.state === 'up' ? 'ok' : 'mut' }, i.state),
+              h('td', { class: 'mono', style: { fontSize: '11.5px' } }, (i.ipv4 || []).concat(i.ipv6 || []).join('\n') || '—'),
+              wifi ? h('td', null, i.ssid ? i.ssid + (i.signal_dbm != null ? '  ' + i.signal_dbm + ' dBm' : '') : '') : null)))));
+        gateway = s.gateway || '';
+        K.clear(when).append('Updated ' + new Date().toLocaleTimeString());
+      };
+      const refresh = async () => {
+        const r = await call('status', null, 10000);
+        if (r.ok) draw(r.result); else K.clear(box).append(h('span', { class: 'bad' }, why(r)));
+      };
+      root.append(h('div', { class: 'card' }, h('div', { class: 'row', style: { justifyContent: 'space-between' } }, h('h4', null, 'This computer'),
+        h('span', null, when, ' ', h('button', { class: 'btn sm', onclick: refresh }, 'Refresh'))), box));
+      refresh();
+      const timer = setInterval(() => { if (!document.hidden && !win.minimized) refresh(); }, 5000);
+      win.cleanup(() => clearInterval(timer));
+    }
+
+    // ---------------------------------------------------------------- ping
+    if (has('ping')) {
+      const inp = h('input', { class: 'inp', placeholder: 'Host name or IP address, e.g. 1.1.1.1', spellcheck: false, autocomplete: 'off', style: { flex: '1' } });
+      const cnt = h('select', { class: 'inp', style: { width: '64px' } }, [1, 2, 3, 4, 5].map(n => h('option', { value: n, selected: n === 3 }, String(n))));
+      const out = pre(); out.style.display = 'none';
+      const go = h('button', { class: 'btn pri', onclick: async () => {
+        const host = inp.value.trim();
+        if (!validHost(host)) { out.style.display = ''; out.textContent = 'Enter a host name (letters, digits, dots, hyphens) or an IP address.'; return; }
+        go.disabled = true; out.style.display = ''; out.textContent = 'Pinging…';
+        const r = await call('ping', { host, count: Number(cnt.value) }, 20000);
+        out.textContent = r.ok ? (r.result.output || '(no output)') : why(r);
+        go.disabled = false;
+      } }, 'Ping');
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') go.click(); });
+      const gw = h('button', { class: 'btn sm', onclick: () => { if (gateway) inp.value = gateway; else K.ui.toast('No gateway known'); } }, 'Gateway');
+      root.append(h('div', { class: 'card' }, h('h4', null, 'Ping'), h('div', { class: 'row', style: { gap: '6px' } }, inp, cnt, gw, go), out));
+    }
+
+    // ---------------------------------------------------------------- diagnostics
+    if (has('diagnostics')) {
+      const out = pre(); out.style.display = 'none';
+      const tools = h('div', { class: 'row', style: { gap: '6px', marginTop: '8px', display: 'none' } });
+      let text = '';
+      const run = h('button', { class: 'btn', onclick: async () => {
+        run.disabled = true; out.style.display = ''; K.clear(tools).style.display = 'none'; out.textContent = 'Collecting…';
+        const r = await call('diagnostics', null, 25000);
+        run.disabled = false;
+        if (!r.ok) { out.textContent = why(r); return; }
+        text = r.result.output || '';
+        out.textContent = text;
+        const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+        tools.append(
+          h('button', { class: 'btn sm', onclick: () => { navigator.clipboard && navigator.clipboard.writeText(text).then(() => K.ui.toast('Copied', 'ok')); } }, 'Copy'),
+          h('button', { class: 'btn sm', onclick: () => K.download('shtf-host-diagnostics-' + stamp + '.txt', text, 'text/plain') }, 'Download'),
+          h('button', { class: 'btn sm', onclick: async () => {
+            const V = K.vaultFor();
+            if (!(await V.ensure())) return;
+            const name = 'Diagnostics/host-' + stamp + '.txt';
+            await V.put(name, K.utf8(text), 'text/plain');
+            K.ui.toast('Added ' + name + ' to the vault. Save the vault to keep it.', 'ok');
+          } }, 'Save to vault'));
+        tools.style.display = '';
+      } }, 'Run diagnostics');
+      root.append(h('div', { class: 'card' }, h('h4', null, 'Diagnostics'),
+        h('div', { class: 'mut', style: { fontSize: '12px', marginBottom: '8px' } }, 'A text report for bug reports: versions, wireless modules, PCI IDs, interfaces, recent logs. Wi-Fi passwords are never included.'),
+        run, tools, out));
+    }
+
+    // ---------------------------------------------------------------- power
+    if (has('power')) {
+      const flow = async mode => {
+        const word = mode === 'poweroff' ? 'Power off' : 'Restart';
+        const dirty = K.vaults.filter(v => v.dirty);
+        if (dirty.length) {
+          const names = dirty.map(v => K.mount.label(v)).join(', ');
+          if (!(await K.ui.confirm('Unsaved changes in: ' + names + '.\n\nSave them now, then ' + word.toLowerCase() + '?', { title: word, ok: 'Save, then continue' }))) return;
+          for (const v of dirty) { try { await v.save(); } catch (e) { /* checked below */ } }
+          if (K.vaults.some(v => v.dirty)) return K.ui.toast('A vault is still unsaved. Not continuing.', 'bad');
+        } else if (!(await K.ui.confirm(word + ' this computer now?', { title: word, ok: word, danger: true }))) return;
+        const r = await call('power', { mode }, 10000);
+        if (!r.ok) return K.ui.toast(why(r), 'bad');
+        K.clear(root).append(h('div', { class: 'card' }, h('h4', null, mode === 'poweroff' ? 'Powering off…' : 'Restarting…'),
+          h('div', null, mode === 'poweroff' ? 'It is safe to remove the USB stick when the screen goes blank and the power light is off.' : 'The computer is restarting.')));
+      };
+      root.append(h('div', { class: 'card' }, h('h4', null, 'Power'),
+        h('div', { class: 'mut', style: { fontSize: '12px', marginBottom: '8px' } }, 'Saves open vaults first, then unmounts the data partition cleanly. Holding the power button can leave it needing repair.'),
+        h('div', { class: 'row', style: { gap: '8px' } },
+          h('button', { class: 'btn', onclick: () => flow('reboot') }, 'Restart'),
+          h('button', { class: 'btn', style: { color: 'var(--bad, #ff6b6b)' }, onclick: () => flow('poweroff') }, 'Power off'))));
+    }
+    return win;
+  }
+
+  K.beforeStart(async () => {
+    if (!local) return;
+    let c;
+    try { c = await get('capabilities'); } catch (e) { return; }
+    if (!c || c.version !== 1 || !Array.isArray(c.actions)) return;
+    caps = { version: 1, image: String(c.image || ''), actions: c.actions.filter(a => typeof a === 'string'), features: c.features && typeof c.features === 'object' ? c.features : {} };
+    K.registerApp({ id: 'host', name: 'Host', icon: 'host', single: true, desc: 'This computer: network, power, diagnostics', open });
+  });
+})();

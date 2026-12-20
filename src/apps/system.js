@@ -28,7 +28,7 @@
           h('b', null, 'Bundle fingerprint'), h('span', { class: 'mono warn' }, K.grp(I.fingerprint.slice(0, 32))),
           h('b', null, 'Publisher key'), h('span', { class: 'mono' }, K.grp(I.pubFp)),
           h('b', null, 'Signature'), h('span', { class: I.sig === 'valid' ? 'ok' : 'warn' }, I.sig === 'valid' ? 'valid (Ed25519)' : 'could not be checked in this browser'),
-          h('b', null, 'Network'), h('span', null, 'Only on request: time sync (' + M.timeSources.join(', ') + ') the Weather app (' + (M.weather || []).join(', ') + ') and the APRS app (' + (M.aprs || []).join(', ') + ')')),
+          h('b', null, 'Network'), h('span', null, 'Only on request: time sync (' + M.timeSources.join(', ') + ') the Weather app (' + (M.weather || []).join(', ') + ') and the APRS app (' + (M.aprs || []).join(', ') + '). When run from the SHTF OS USB image it also talks to the image’s own host bridge at 127.0.0.1:8080 (Host app).')),
           h('div', { class: 'row', style: { marginTop: '10px' } }, h('button', { class: 'btn', onclick: recheck }, 'Re-verify running code'), result),
           h('div', { class: 'mut', style: { fontSize: '12px', marginTop: '8px' } }, 'Compare the fingerprint with one you recorded when you made this copy. A tampered copy can fake its own checks; your record cannot be faked.')),
         h('div', { class: 'card' }, h('h4', null, 'What this does and does not protect'), h('div', { style: { fontSize: '13px' } },

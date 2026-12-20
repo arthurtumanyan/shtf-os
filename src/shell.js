@@ -15,7 +15,7 @@
     ['Media', ['camera', 'player']],
     ['Programming', ['basic', 'run', 'tools']],
     ['Field', ['locator', 'map', 'weather', 'clock']],
-    ['Security and system', ['auth', 'system']],
+    ['Security and system', ['auth', 'system', 'host']],
   ];
 
   K.onStart(() => {

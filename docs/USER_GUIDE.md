@@ -326,6 +326,17 @@ Distances are great-circle on a spherical Earth (about 0.5% accurate). The map i
 
 Takes a photo from a webcam or phone camera and saves it in the vault as `Camera/snap-<date and time>.jpg` (or `.png`). Press **Start** (the browser asks permission), choose a camera or resolution if needed, then **Take photo**. The last photos appear below; click one to open it, or press **Use on map** to place it as a map image. Press **Stop** or close the window to switch the camera off. Chrome and Edge allow the camera for a local file; Safari needs a secure (https) page.
 
+### 6.23 Host
+
+Appears only when SHTF OS runs from the SHTF OS USB image (served at `http://127.0.0.1:8080`) and the image includes its host bridge. In any other browser or copy the app does not exist.
+
+- **This computer**: image version, host name, uptime, clock, gateway, DNS, free space on `SHTF_DATA`, battery, and each network interface with its addresses and, for Wi-Fi, the network name and signal. It refreshes every 5 seconds while the window is open.
+- **Ping**: a host name or IP address, 1 to 5 packets. The **Gateway** button fills in the default gateway.
+- **Diagnostics**: a text report for bug reports (versions, wireless modules, PCI IDs, interfaces, recent logs). Wi-Fi passwords are never included. **Copy**, **Download**, or **Save to vault**.
+- **Power**: **Restart** and **Power off**. If a vault has unsaved changes the app offers to save first. The image then unmounts the data partition cleanly before it powers off.
+
+The app talks only to the image on this computer, with a per-boot token. See the host bridge section of the image's README for what it allows.
+
 ## 7. Settings
 
 Open **Quick settings** (sliders icon):
