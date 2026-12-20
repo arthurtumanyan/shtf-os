@@ -74,6 +74,13 @@ Tests: `test/t1..t7` (Playwright + Chrome). t7 needs a local ws server (see test
 - **BASIC**: line-numbered interpreter (PRINT/INPUT/IF-THEN-ELSE/FOR/GOSUB/DATA/arrays/string functions, LOC$()). Sandboxed: it can only compute and print. Stop always works.
 - **Locator**: Maidenhead <-> lat/lon, distance & bearing, UK OS grid, position from browser location, serial NMEA GPS (Web Serial) or NMEA over WebSocket; "Set clock from GPS"; "Log position" appends to Logs/positions.csv in the vault.
 
+## v0.11.0 additions
+- **Host** app (USB image only): when SHTF OS is served by the SHTF OS USB image (Alpine + Chromium kiosk, `http://127.0.0.1:8080`), a Host app appears under "Security and system". It shows Wi-Fi and system status, pings a host or the gateway, runs system diagnostics (copy, download, or save into the vault) and powers off or restarts the machine cleanly. If a vault has unsaved changes, Host asks you to save before it powers off.
+- The Host app talks to a small loopback-only bridge in the image (`/cgi-bin/host`). Requests must come from `127.0.0.1:8080` with the page's own origin, a per-boot token, a JSON body of at most 4 KB and an allow-listed action (`status`, `ping`, `power`, `diagnostics`) with fixed arguments. There is no shell access and no CORS. The privileged parts are three fixed helper scripts run through `doas`, each of which re-checks its input.
+- The Host app does not appear when `shtf-os.html` is opened from a file or a normal browser, and the bundle's signed CSP only gains `connect-src` entries for `http://127.0.0.1:8080` and `http://localhost:8080`.
+- Release USB images are built without the tty2 debug shell and without any `wifi.conf`. Wi-Fi details you add to the `SHTF_DATA` partition are stored in plain text on that partition: remove `wifi.conf` before giving the stick to anyone.
+- `K.beforeStart` hook in the kernel lets an app register itself after an async check.
+
 ## v0.10.0 additions
 - **Map:** the two-point calibration preview now pans and zooms (wheel, pinch, buttons), with Set A / Set B and a crosshair per point.
 - **Vault:** Move… and Copy… into folders of the same vault, and drag a file onto a folder in Folders view (Alt copies). Shared by the Terminal.
