@@ -30,6 +30,7 @@ cases = [
     ("multibyte text", "carol", "bob", m.T_TEXT, "Caf\u00e9 \u2713 \U0001F30D", 5),
     ("acknowledgement, empty text", "bob", "alice", m.T_ACK, "", 6),
     ("empty text message", "alice", "carol", m.T_TEXT, "", 7),
+    ("channel binding, 64 hex characters", "bob", "alice", m.T_BIND, "0123456789abcdef" * 4, 0),
 ]
 
 seals = []

@@ -11,7 +11,7 @@
   const VERSION = 1, HEADER_LEN = 21, BUCKETS = [64, 128, 192], TAG_LEN = 16;
   const WIRE_PREFIX = 37, MAX_CHARS = 160, MAX_TEXT_BYTES = 192 - HEADER_LEN - 1;
   const FRAG_MARKER = 0xf0, FRAG_HEADER = 4;
-  const T_TEXT = 1, T_ACK = 2, T_GROUP = 3;
+  const T_TEXT = 1, T_ACK = 2, T_GROUP = 3, T_BIND = 4;
   const LABEL_MSG = enc.encode('SHTF-MSG-1'), LABEL_ID = enc.encode('SHTF-ID-1'), LABEL_FP = enc.encode('SHTF-FP-1'), LABEL_CONV = enc.encode('SHTF-CONV-1');
 
   class MsgError extends Error {}
@@ -160,7 +160,7 @@
     return cat(...Array.from({ length: count }, (_, i) => got.get(i)));
   }
 
-  const api = { MsgError, VERSION, HEADER_LEN, BUCKETS, MAX_CHARS, MAX_TEXT_BYTES, T_TEXT, T_ACK, T_GROUP,
+  const api = { MsgError, VERSION, HEADER_LEN, BUCKETS, MAX_CHARS, MAX_TEXT_BYTES, T_TEXT, T_ACK, T_GROUP, T_BIND,
     hex, unhex, eq, b64u, unb64u, sha256, cat, newX25519, newEd25519, newIdentity, seal, open, makeBundle, readBundle, fingerprint, convId, fragment, reassemble, recipientHint };
 
   if (typeof SHTF !== 'undefined') { SHTF.lib = SHTF.lib || {}; SHTF.lib.msg = api; }

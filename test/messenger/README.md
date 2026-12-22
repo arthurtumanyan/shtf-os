@@ -47,7 +47,10 @@ Conversation id (one-to-one): `SHA-256("SHTF-CONV-1" | lower Ed25519 pk | higher
 | 1 TEXT | A message. |
 | 2 ACK | Receipt. Its message id is the id of the message being acknowledged; text empty; counter 0. |
 | 3 GROUP | Reserved for group messages (not in this version). |
+| 4 BIND | Direct-link channel check. Text is the lowercase hex of `SHA-256(sorted local and remote DTLS fingerprints joined by "|")`; counter 0. Both sides must send the same value or the link is closed. |
 
 Counters are per sender and per conversation, counted from 1. They are informational: duplicates are rejected by message id.
+
+Direct links (WebRTC data channel, one binary message per envelope) are set up by swapping two codes: `SHTFRTC1:` + base64url of deflate-raw JSON `{v:1, t:"offer"|"answer", s:sender hint, r:recipient hint, sdp}`. The hints are `recipientHint` of each side's X25519 key and only route the code to the right contact. The codes hold no secrets (network addresses and a DTLS fingerprint); the BIND message is what authenticates the channel. An optional STUN server is stored in `Messenger/settings.json`; there is no TURN and no signalling server.
 
 Hand-over codes used by the app's offline transport: an identity bundle is `SHTFID1:` + base64url, a sealed message is `SHTFMSG1:` + base64url. Files with these codes, one per line, use the extensions `.shtfid` and `.shtfmsg`.
