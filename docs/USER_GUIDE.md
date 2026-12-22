@@ -337,6 +337,20 @@ Appears only when SHTF OS runs from the SHTF OS USB image (served at `http://127
 
 The app talks only to the image on this computer, with a per-boot token. See the host bridge section of the image's README for what it allows.
 
+### 6.24 Messenger
+
+Short end-to-end encrypted messages (160 characters) between two SHTF OS users. Your keys, contacts and messages are stored in the vault under `Messenger/`; if the vault is lost, so is the identity.
+
+1. **Set up.** Open Messenger and enter a name. This creates your keys inside the vault.
+2. **Swap identity codes.** Click your name at the top left to see your identity code, its fingerprint digits and a QR code. Give the code to the other person (paste it, save the `.shtfid` file or show the QR code). **Add contact** takes theirs. Compare the fingerprint digits with them in person or over a channel you trust, then tick the box. A contact whose digits you have not checked shows `?`; a checked one shows `✓`.
+3. **Send.** Choose a contact, write up to 160 characters (at most 170 bytes) and press **Seal**. A window shows the sealed message as a text code, a `.shtfmsg` file and a QR code. Pass it to the contact any way you like, then press **Done: handed over**.
+4. **Receive.** Press **Receive**, paste the codes or open the files. Codes from someone who is not in your contacts are refused.
+5. **Receipts.** When you receive a message, a receipt is waiting in that contact's **Outbox**. Hand it back the same way and the sender sees the message as delivered.
+
+If you add a code from someone with the same name as an existing contact but different keys, Messenger warns you. Replace the old keys only if that person told you their keys changed.
+
+This version has no network or radio transport: you carry the codes. Group messages are not in it yet. Messages cannot be read by anyone without the recipient's keys, but anyone who sees a code can tell roughly how long the message is and who it is addressed to.
+
 ## 7. Settings
 
 Open **Quick settings** (sliders icon):

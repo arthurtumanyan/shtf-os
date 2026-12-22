@@ -1,0 +1,290 @@
+// SHTF OS — © 2026 Scot D Forshaw. SPDX-License-Identifier: Apache-2.0
+'use strict';
+// Messenger: end-to-end encrypted short messages (160 characters) between SHTF OS users.
+// Keys, contacts and messages live in the vault. The message format is in K.lib.msg (src/lib-msg.js, spec in test/messenger/README.md).
+// Transport in this version is "hand it over yourself": a text code, a .shtfmsg file or a QR code. Network and radio transports plug in later.
+//   Messenger/identity.json      my name and keys
+//   Messenger/contacts.json      people I can message
+//   Messenger/m/<contact>/<time>-<o|i>-<counter>-<message id>.json     one file per message
+(() => {
+  const K = SHTF, { h } = K, M = K.lib.msg, Q = K.lib.qr;
+  const DIR = 'Messenger/', IDF = DIR + 'identity.json', CONF = DIR + 'contacts.json', MDIR = DIR + 'm/';
+  const ID_PRE = 'SHTFID1:', MSG_PRE = 'SHTFMSG1:', MAXC = 500;
+  const idCode = b => ID_PRE + M.b64u(b), msgCode = w => MSG_PRE + M.b64u(w);
+  const NAME_RE = /^(\d{13})-([oi])-([0-9a-f]{8})-([0-9a-f]{16})\.json$/;
+  const rnd = n => crypto.getRandomValues(new Uint8Array(n));
+  const hex8 = n => n.toString(16).padStart(8, '0');
+  const jb = o => K.utf8(JSON.stringify(o));
+
+  function scan(text) {
+    const out = [];
+    for (const m of String(text).matchAll(/SHTF(ID|MSG)1:([A-Za-z0-9_-]+)/g)) {
+      try { out.push({ kind: m[1] === 'ID' ? 'id' : 'msg', bytes: M.unb64u(m[2]) }); } catch (e) { out.push({ kind: 'bad' }); }
+    }
+    return out;
+  }
+
+  K.registerApp({
+    id: 'messenger', name: 'Messenger', icon: 'mail', single: true, desc: 'Encrypted 160-character messages',
+    open(args = {}) {
+      const V = K.vaultFor(args);
+      const win = K.openWindow({ title: 'Messenger', icon: 'mail', appId: 'messenger', w: 860, h: 600, minW: 560, minH: 380 });
+      let me = null, contacts = [], sel = null, index = new Map(), busy = Promise.resolve();
+      const side = h('div', { class: 'mg-side' }), main = h('div', { class: 'mg-main' });
+      win.body.append(h('div', { class: 'mg-split' }, side, main));
+      const btn = (l, fn, pri) => h('button', { class: 'btn sm' + (pri ? ' pri' : ''), onclick: fn }, l);
+      const ready = () => { if (V.state !== 'open') { K.ui.toast('The vault is locked. Unlock it first.', 'bad'); return false; } return true; };
+      const serial = fn => (busy = busy.then(fn, fn));   // vault writes one after another
+      const put = (name, obj) => V.put(name, jb(obj), 'application/json');
+
+      // ---------------------------------------------------------------- storage
+      async function loadIdentity() {
+        if (!V.has(IDF)) return null;
+        const j = JSON.parse(K.unutf8((await V.get(IDF)).bytes));
+        const d = s => K.unb64(s);
+        return { name: j.name, ed: { sk: d(j.ed.sk), pk: d(j.ed.pk) }, x: { sk: d(j.x.sk), pk: d(j.x.pk) } };
+      }
+      async function createIdentity(name) {
+        const k = await M.newIdentity(), e = s => K.b64(s);
+        await put(IDF, { v: 1, name, created: K.time.now(), ed: { sk: e(k.ed.sk), pk: e(k.ed.pk) }, x: { sk: e(k.x.sk), pk: e(k.x.pk) } });
+        me = { name, ed: k.ed, x: k.x };
+      }
+      const myBundle = () => M.makeBundle(me.ed, me.x.pk, me.name);
+      const cView = c => ({ id: c.id, name: c.name, edPk: K.b64(c.edPk), xPk: K.b64(c.xPk), fp: c.fp, verified: c.verified, added: c.added });
+      const saveContacts = () => serial(() => put(CONF, { v: 1, contacts: contacts.map(cView) }).catch(e => K.ui.toast('Contacts not saved: ' + e.message, 'bad')));
+      async function loadContacts() {
+        contacts = [];
+        if (!V.has(CONF)) return;
+        const j = JSON.parse(K.unutf8((await V.get(CONF)).bytes));
+        for (const c of (j.contacts || []).slice(0, MAXC)) contacts.push({ id: c.id, name: c.name, edPk: K.unb64(c.edPk), xPk: K.unb64(c.xPk), fp: c.fp, verified: !!c.verified, added: c.added });
+      }
+      function loadIndex() {
+        index = new Map();
+        for (const f of V.list()) {
+          if (!f.name.startsWith(MDIR)) continue;
+          const p = f.name.slice(MDIR.length).split('/'); if (p.length !== 2) continue;
+          const m = NAME_RE.exec(p[1]); if (!m) continue;
+          if (!index.has(p[0])) index.set(p[0], []);
+          index.get(p[0]).push({ name: f.name, ts: +m[1], dir: m[2], ctr: parseInt(m[3], 16), id: m[4] });
+        }
+        for (const l of index.values()) l.sort((a, b) => a.ts - b.ts || a.ctr - b.ctr);
+      }
+      const nameFor = (cid, ts, dir, ctr, id) => MDIR + cid + '/' + String(ts).padStart(13, '0') + '-' + dir + '-' + hex8(ctr) + '-' + id + '.json';
+      const readRec = async e => JSON.parse(K.unutf8((await V.get(e.name)).bytes));
+      const nextCtr = cid => (index.get(cid) || []).filter(e => e.dir === 'o').reduce((m, e) => Math.max(m, e.ctr), 0) + 1;
+      const convOf = c => M.convId(me.ed.pk, c.edPk);
+
+      // ---------------------------------------------------------------- sealing
+      const sealText = async (c, rec) => M.seal({ sender: me.x, recipientPk: c.xPk, type: M.T_TEXT, msgId: M.unhex(rec.id), convId: await convOf(c), counter: rec.ctr, text: rec.text });
+      const sealAck = async (c, id) => M.seal({ sender: me.x, recipientPk: c.xPk, type: M.T_ACK, msgId: M.unhex(id), convId: await convOf(c), counter: 0, text: '' });
+
+      // ---------------------------------------------------------------- hand-over dialog (text, file, QR)
+      async function handOver(c, items, title) {
+        // items: [{label, wire, onDone}]
+        if (!items.length) { K.ui.toast('Nothing to hand over'); return; }
+        const codes = items.map(i => msgCode(i.wire)), text = codes.join('\n');
+        const ta = h('textarea', { class: 'inp mono', rows: Math.min(8, items.length + 2), readOnly: true, spellcheck: false, style: { fontSize: '11px' } }, text);
+        const qrBox = h('div', { class: 'mg-qr' }); let qi = 0;
+        const drawQr = () => { K.clear(qrBox); try { qrBox.append(Q.svg(Q.encode(codes[qi], 'M'), 3)); } catch (e) { qrBox.append(h('div', { class: 'mut' }, 'Too long for a QR code. Use the text or the file.')); } };
+        const qsel = items.length > 1 ? h('select', { class: 'inp', style: { width: 'auto' }, onchange: e => { qi = +e.target.value; drawQr(); } }, items.map((it, i) => h('option', { value: i }, it.label))) : null;
+        drawQr();
+        const done = await K.ui.modal({
+          title, width: 560, cancelValue: false,
+          content: h('div', null,
+            h('div', { class: 'mut', style: { marginBottom: '8px' } }, 'Give ' + c.name + ' ' + (items.length > 1 ? 'these codes' : 'this code') + ' any way you like: paste into a chat or email, save the file, or show the QR code. Only ' + c.name + ' can read ' + (items.length > 1 ? 'them' : 'it') + '.'),
+            ta, h('div', { class: 'row', style: { margin: '8px 0' } },
+              btn('Copy', async () => { try { await navigator.clipboard.writeText(text); K.ui.toast('Copied', 'ok'); } catch (e) { ta.select(); K.ui.toast('Select the text and copy it by hand', 'warn'); } }),
+              btn('Save file', () => K.download('messages-for-' + c.name.replace(/[^\w.-]+/g, '_') + '.shtfmsg', text + '\n', 'text/plain'))),
+            qsel, qrBox),
+          buttons: [{ label: 'Not yet', value: false }, { label: 'Done: handed over', value: true, primary: true }],
+        });
+        if (done) { for (const i of items) if (i.onDone) await i.onDone(); loadIndex(); drawSide(); drawMain(); }
+      }
+
+      // ---------------------------------------------------------------- send / receive
+      async function send(c, text) {
+        if (!ready()) return false;
+        const rec = { id: M.hex(rnd(8)), dir: 'o', ctr: nextCtr(c.id), text, ts: K.time.now(), state: 'queued' };
+        let wire;
+        try { wire = await sealText(c, rec); } catch (e) { K.ui.toast(e.message, 'bad'); return false; }
+        const name = nameFor(c.id, rec.ts, 'o', rec.ctr, rec.id);
+        await serial(() => put(name, rec));
+        loadIndex(); drawMain();
+        handOver(c, [{ label: 'message', wire, onDone: () => setState(c.id, rec.id, 'sent', 'queued') }], 'Message for ' + c.name);
+        return true;
+      }
+      async function setState(cid, id, state, onlyFrom) {
+        const e = (index.get(cid) || []).find(x => x.id === id && x.dir === 'o'); if (!e) return;
+        const r = await readRec(e); if (onlyFrom && r.state !== onlyFrom) return;
+        if (r.state === 'delivered') return;
+        r.state = state; await serial(() => put(e.name, r));
+      }
+      async function outbox(c) {
+        const items = [];
+        for (const e of index.get(c.id) || []) {
+          const r = await readRec(e);
+          if (e.dir === 'o' && r.state === 'queued') items.push({ label: 'message: ' + r.text.slice(0, 20), wire: await sealText(c, r), onDone: () => setState(c.id, r.id, 'sent', 'queued') });
+          if (e.dir === 'i' && !r.acked) items.push({ label: 'receipt for: ' + r.text.slice(0, 20), wire: await sealAck(c, r.id), onDone: async () => { r.acked = true; await serial(() => put(e.name, r)); } });
+        }
+        return items;
+      }
+      async function addBundle(bytes) {
+        let b; try { b = await M.readBundle(bytes); } catch (e) { return 'That identity code is damaged or has a bad signature.'; }
+        if (M.eq(b.edPk, me.ed.pk)) return 'That is your own identity code.';
+        const fp = await M.fingerprint(b.edPk, b.xPk);
+        const same = contacts.find(c => M.eq(c.edPk, b.edPk));
+        if (same) { if (!M.eq(same.xPk, b.xPk)) return 'This person is already a contact, but with a different encryption key. Ask them to send a fresh code.'; return b.name + ' is already in your contacts.'; }
+        const byName = contacts.find(c => c.name.toLowerCase() === b.name.toLowerCase());
+        const chk = h('input', { type: 'checkbox' });
+        const warn = byName ? h('div', { class: 'mg-warn' }, h('b', null, 'Warning: you already have a contact called “' + byName.name + '” with different keys. '), 'Their old digits were ' + byName.fp + '. If this person did not tell you they changed devices or keys, do not trust this code.') : null;
+        const r = await K.ui.modal({
+          title: 'Add contact', width: 480, cancelValue: 'cancel',
+          content: h('div', null, h('div', { style: { fontSize: '16px', fontWeight: 600 } }, b.name), h('div', { class: 'mono mg-fp' }, fp), warn,
+            h('div', { class: 'mut', style: { margin: '8px 0' } }, 'Check these digits with ' + b.name + ' in person, or on a call or channel you already trust. If they match, nobody has swapped the code on the way.'),
+            h('label', { class: 'chk' }, chk, 'The digits match. I have checked them.')),
+          buttons: [{ label: 'Cancel', value: 'cancel' }, ...(byName ? [{ label: 'Replace the old keys', value: 'replace', danger: true }] : []), { label: byName ? 'Add as a separate contact' : 'Add contact', value: 'add', primary: !byName }],
+        });
+        if (r === 'cancel') return null;
+        if (r === 'replace') { byName.edPk = b.edPk; byName.xPk = b.xPk; byName.fp = fp; byName.verified = chk.checked; sel = byName.id; await saveContacts(); return b.name + ': keys replaced. Earlier messages stay in the history.'; }
+        const c = { id: M.hex(rnd(8)), name: b.name, edPk: b.edPk, xPk: b.xPk, fp, verified: chk.checked, added: K.time.now() };
+        contacts.push(c); sel = c.id; await saveContacts(); return b.name + ' added.';
+      }
+
+      async function handle(bytes, report) {
+        let wire = bytes;
+        if (wire.length < 100 || wire[0] !== M.VERSION) return report.bad.push('A code was not a valid message.');
+        if (!M.eq(wire.subarray(1, 5), await M.recipientHint(me.x.pk))) return report.bad.push('A message is for someone else, not for this identity.');
+        let r; try { r = await M.open(wire, me.x, contacts.map(c => c.xPk)); } catch (e) { return report.bad.push('A code is damaged: ' + e.message); }
+        if (!r) return report.bad.push('A message is addressed to you but is not from anyone in your contacts, or it was changed on the way. Add the sender first.');
+        const c = contacts.find(x => M.eq(x.xPk, r.senderPk));
+        if (!M.eq(r.convId, await convOf(c))) return report.bad.push('A message from ' + c.name + ' belongs to a different conversation and was ignored.');
+        const id = M.hex(r.msgId);
+        if (r.type === M.T_ACK) {
+          const e = (index.get(c.id) || []).find(x => x.dir === 'o' && x.id === id);
+          if (!e) return report.bad.push('A receipt from ' + c.name + ' matched no message of yours.');
+          await setState(c.id, id, 'delivered'); return report.good.push('Receipt from ' + c.name + ': delivered.');
+        }
+        if (r.type !== M.T_TEXT) return report.bad.push('A message from ' + c.name + ' is of a kind this version cannot show.');
+        if ((index.get(c.id) || []).some(x => x.dir === 'i' && x.id === id)) return report.good.push('Message from ' + c.name + ' was already received.');
+        const rec = { id, dir: 'i', ctr: r.counter, text: r.text, ts: K.time.now(), acked: false };
+        await serial(() => put(nameFor(c.id, rec.ts, 'i', rec.ctr, id), rec));
+        loadIndex(); sel = c.id; report.good.push('New message from ' + c.name + '.');
+      }
+      async function receive(text) {
+        if (!ready()) return;
+        const found = scan(text), report = { good: [], bad: [] };
+        if (!found.length) { K.ui.toast('No SHTF codes found in that text', 'warn'); return; }
+        for (const f of found) {
+          if (f.kind === 'bad') report.bad.push('A code could not be read (check that it was copied completely).');
+          else if (f.kind === 'id') { const m = await addBundle(f.bytes); if (m) (/ added\.$|keys replaced| already in your contacts/.test(m) ? report.good : report.bad).push(m); }
+          else await handle(f.bytes, report);
+        }
+        loadIndex(); drawSide(); drawMain();
+        if (report.bad.length) K.ui.alert([...report.bad, ...report.good].join('\n'), 'Received');
+        else if (report.good.length) K.ui.toast(report.good.join(' '), 'ok');
+      }
+      async function receiveDialog() {
+        const ta = h('textarea', { class: 'inp mono', rows: 6, spellcheck: false, placeholder: 'Paste codes here (SHTFMSG1:… or SHTFID1:…)', style: { fontSize: '11px' } });
+        const files = btn('Open files…', async () => { const fs = await V.pickFiles(); for (const f of fs || []) { if (f.file.size > 2e6) continue; ta.value += (ta.value ? '\n' : '') + K.unutf8(new Uint8Array(await f.file.arrayBuffer())); } });
+        const ok = await K.ui.modal({ title: 'Receive', width: 520, cancelValue: false, content: h('div', null, h('div', { class: 'mut', style: { marginBottom: '8px' } }, 'Paste the codes you were given, or open .shtfmsg and .shtfid files. Several codes at once are fine.'), ta, h('div', { style: { marginTop: '8px' } }, files)),
+          buttons: [{ label: 'Cancel', value: false }, { label: 'Process', value: true, primary: true }] });
+        if (ok) await receive(ta.value);
+      }
+
+      // ---------------------------------------------------------------- my identity
+      async function showMine() {
+        const bundle = await myBundle(), code = idCode(bundle), fp = await M.fingerprint(me.ed.pk, me.x.pk);
+        const ta = h('textarea', { class: 'inp mono', rows: 4, readOnly: true, spellcheck: false, style: { fontSize: '11px' } }, code);
+        await K.ui.modal({ title: 'My identity', width: 520, content: h('div', null,
+          h('div', { style: { fontSize: '16px', fontWeight: 600 } }, me.name), h('div', { class: 'mono mg-fp' }, fp),
+          h('div', { class: 'mut', style: { margin: '8px 0' } }, 'Give this code to the people you want to message. They should check the digits above with you. The code holds only public keys; your private keys never leave the vault.'),
+          ta, h('div', { class: 'row', style: { margin: '8px 0' } }, btn('Copy', async () => { try { await navigator.clipboard.writeText(code); K.ui.toast('Copied', 'ok'); } catch (e) { ta.select(); } }),
+            btn('Save file', () => K.download(me.name.replace(/[^\w.-]+/g, '_') + '.shtfid', code + '\n', 'text/plain'))),
+          h('div', { class: 'mg-qr' }, Q.svg(Q.encode(code, 'M'), 4)),
+          h('div', { class: 'mut', style: { fontSize: '12px' } }, 'If this vault is lost, so is this identity. Keep a backup of the vault.')) });
+      }
+
+      // ---------------------------------------------------------------- drawing
+      function drawSide() {
+        K.clear(side);
+        if (!me) return;
+        side.append(h('div', { class: 'mg-me', onclick: showMine, title: 'Show my identity code' }, h('b', null, me.name), h('small', null, 'My identity code')),
+          h('div', { class: 'row', style: { padding: '6px 8px' } }, btn('Add contact', addDialog, true), btn('Receive', receiveDialog)));
+        const list = h('div', { class: 'mg-list' });
+        [...contacts].sort((a, b) => a.name.localeCompare(b.name)).forEach(c => {
+          const n = (index.get(c.id) || []).length;
+          list.append(h('div', { class: 'pi' + (c.id === sel ? ' on' : ''), style: { cursor: 'pointer' }, onclick: () => { sel = c.id; drawSide(); drawMain(); } },
+            (c.verified ? '✓ ' : '? ') + c.name, h('small', null, n ? n + ' message' + (n === 1 ? '' : 's') : 'no messages')));
+        });
+        if (!contacts.length) list.append(h('div', { class: 'mut', style: { padding: '10px', fontSize: '12px' } }, 'No contacts yet. Add one with their identity code.'));
+        side.append(list);
+      }
+      async function addDialog() {
+        const ta = h('textarea', { class: 'inp mono', rows: 4, spellcheck: false, placeholder: 'Paste an identity code (SHTFID1:…)', style: { fontSize: '11px' } });
+        const files = btn('Open file…', async () => { const fs = await V.pickFiles(); for (const f of fs || []) { if (f.file.size > 20000) continue; ta.value = K.unutf8(new Uint8Array(await f.file.arrayBuffer())); } });
+        const ok = await K.ui.modal({ title: 'Add contact', width: 500, cancelValue: false, content: h('div', null, h('div', { class: 'mut', style: { marginBottom: '8px' } }, 'Paste the identity code your contact gave you, or open their .shtfid file.'), ta, h('div', { style: { marginTop: '8px' } }, files)),
+          buttons: [{ label: 'Cancel', value: false }, { label: 'Next', value: true, primary: true }] });
+        if (ok) await receive(ta.value);
+      }
+      async function drawMain() {
+        const stamp = ++drawMain.n; K.clear(main);
+        if (!me) return;
+        const c = contacts.find(x => x.id === sel);
+        if (!c) { main.append(h('div', { class: 'center' }, h('h3', null, 'Messenger'), h('div', null, 'Choose a contact, or add one to start.'), h('div', { class: 'mut', style: { maxWidth: '380px', fontSize: '12px' } }, 'Messages are sealed so that only the person you write to can read them. In this version you pass the sealed codes on yourself: paste them, save a file or show a QR code.'))); return; }
+        const log = h('div', { class: 'mg-log' });
+        const ta = h('textarea', { class: 'inp', rows: 2, placeholder: 'Message (up to 160 characters)', spellcheck: true, style: { resize: 'none' } });
+        const cnt = h('span', { class: 'mut', style: { fontSize: '12px' } }), sendB = btn('Seal', async () => { const t = ta.value.trim(); if (t && (await send(c, t))) { ta.value = ''; upd(); } }, true);
+        const upd = () => { const t = ta.value.trim(), ch = Array.from(t).length, by = K.utf8(t).length, over = ch > M.MAX_CHARS || by > M.MAX_TEXT_BYTES; cnt.textContent = ch + ' / ' + M.MAX_CHARS + (by > ch ? ' (' + by + ' bytes; limit ' + M.MAX_TEXT_BYTES + ')' : ''); cnt.className = over ? 'bad' : 'mut'; sendB.disabled = !t || over; };
+        ta.addEventListener('input', upd); ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!sendB.disabled) sendB.click(); } });
+        const verB = btn(c.verified ? 'Digits checked ✓' : 'Mark digits as checked', async () => { c.verified = !c.verified; await saveContacts(); drawSide(); drawMain(); });
+        const ob = btn('Outbox', async () => { const it = await outbox(c); if (!it.length) K.ui.toast('Nothing waiting for ' + c.name); else handOver(c, it, 'Waiting for ' + c.name); });
+        const head = h('div', { class: 'mg-head' }, h('div', null, h('b', null, c.name), h('div', { class: 'mono mg-fp' }, c.fp), !c.verified ? h('div', { class: 'warn', style: { fontSize: '12px' } }, 'Not checked. Compare these digits with ' + c.name + ' before you trust this person.') : null),
+          h('span', { class: 'sp' }), ob, verB, btn('Remove', async () => { if (await K.ui.confirm('Remove “' + c.name + '” from your contacts? Their messages stay in the vault.', { ok: 'Remove', danger: true })) { contacts = contacts.filter(x => x !== c); sel = null; await saveContacts(); drawSide(); drawMain(); } }));
+        main.append(head, log, h('div', { class: 'mg-compose' }, ta, h('div', { class: 'row', style: { justifyContent: 'space-between', marginTop: '6px' } }, cnt, sendB)));
+        upd();
+        const es = index.get(c.id) || [], recs = [];
+        for (const e of es.slice(-300)) { try { recs.push({ e, r: await readRec(e) }); } catch (x) { recs.push({ e, r: { dir: e.dir, text: '(unreadable record)', ts: e.ts } }); } }
+        if (stamp !== drawMain.n) return;
+        const states = { queued: 'not handed over yet', sent: 'handed over', delivered: 'delivered ✓' };
+        recs.forEach(({ e, r }) => {
+          const out = e.dir === 'o';
+          log.append(h('div', { class: 'mg-b ' + (out ? 'o' : 'i') }, h('div', { style: { whiteSpace: 'pre-wrap', wordBreak: 'break-word' } }, r.text),
+            h('small', null, K.fmtDate(r.ts) + (out ? ' · ' + (states[r.state] || r.state) : ''), out && r.state !== 'delivered' ? [' · ', h('a', { href: '#', onclick: async ev => { ev.preventDefault(); handOver(c, [{ label: 'message', wire: await sealText(c, r), onDone: () => setState(c.id, r.id, 'sent', 'queued') }], 'Message for ' + c.name); } }, 'show code')] : null)));
+        });
+        if (!recs.length) log.append(h('div', { class: 'mut', style: { padding: '12px', fontSize: '12px' } }, 'No messages yet.'));
+        log.scrollTop = log.scrollHeight;
+      }
+      drawMain.n = 0;
+
+      function setup() {
+        K.clear(side); K.clear(main);
+        const nm = h('input', { class: 'inp', maxlength: 32, placeholder: 'Your name as others will see it', spellcheck: false });
+        const err = h('div', { class: 'err' });
+        const go = async () => {
+          const v = nm.value.trim(); if (!v) { err.textContent = 'Enter a name.'; return; } if (K.utf8(v).length > 32) { err.textContent = 'Use a shorter name (32 bytes at most).'; return; }
+          if (!ready()) return;
+          try { await createIdentity(v); await serial(() => Promise.resolve()); } catch (e) { err.textContent = e.message; return; }
+          await start();
+        };
+        nm.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+        main.append(h('div', { class: 'center' }, h('h3', null, 'Set up Messenger'),
+          h('div', { style: { maxWidth: '420px' } }, 'This creates your messaging keys. They are stored inside this vault, encrypted like everything else in it. Anyone you message will need your identity code from this app.'),
+          h('div', { style: { width: '300px' } }, nm, err), btn('Create my identity', go, true)));
+        nm.focus();
+      }
+
+      async function start() {
+        try {
+          me = await loadIdentity();
+          if (!me) { setup(); return; }
+          await loadContacts(); loadIndex();
+          win.setTitle('Messenger — ' + me.name);
+          drawSide(); drawMain();
+        } catch (e) { K.ui.toast('Messenger could not read its data: ' + e.message, 'bad'); }
+      }
+      win.cleanup(() => { me = null; contacts = []; index = new Map(); });
+      (async () => { if (!(await V.ensure())) { win.close(); return; } await start(); })();
+      return win;
+    },
+  });
+})();

@@ -1,0 +1,309 @@
+{
+ "spec": "SHTF messenger envelope v1",
+ "note": "test keys only",
+ "identities": {
+  "alice": {
+   "name": "Alice",
+   "x_sk": "36425d04006f13248450faebc31a603a21339278648d9f3bd7643cf2a588c40b",
+   "x_pk": "dff6c1db58fa8a074ae2cd6235d509ade1bc016a6b03775a88bd6d945053461b",
+   "ed_sk": "e47804a457abedebd47b74e7380e8702927f3d97b89444588b31f8bf0aecedb4",
+   "ed_pk": "168943680f95712fb106fa237ee702946c8efe6b89dabb0111f423b0a4d9f48c",
+   "bundle": "168943680f95712fb106fa237ee702946c8efe6b89dabb0111f423b0a4d9f48cdff6c1db58fa8a074ae2cd6235d509ade1bc016a6b03775a88bd6d945053461b05416c696365ed2fbedfd9936de69e547afdaa5f744d6c6461eb7db09dcfd4d9494a54ca40383ec8ee7185eb7863862ad8bf6dec3deb49cc159150301aa7b8544c007d371208",
+   "fingerprint": "9035 80a2 b2c3 47d2 7531 7800 18e4 3af5"
+  },
+  "bob": {
+   "name": "Bob",
+   "x_sk": "bcccbe6aba712e8d50c0a9d0c49e70cbf38c44c10e5dcc18a6213a2ac1fcca2a",
+   "x_pk": "8f1b3db1dbb8afd0907a7b49d018f5247f25b7c81c8d4f66a7ba6731250d0f57",
+   "ed_sk": "8c378dcb51b22eeed4ec4281f933a51be73778ed0712aeec8e2b2e33d995ca33",
+   "ed_pk": "2ff55461404d233b37d6a1e5d5d9dea01658e235c500610c804eeafcd2dfa392",
+   "bundle": "2ff55461404d233b37d6a1e5d5d9dea01658e235c500610c804eeafcd2dfa3928f1b3db1dbb8afd0907a7b49d018f5247f25b7c81c8d4f66a7ba6731250d0f5703426f6267e65064fcc5f123414315b6a165f05bc4888a15a62fb9443631faa4b2a6f0514e061fc3bf596b6bca9dbc46390e4bea0b812e308aea4f09110f6cacdf7b9509",
+   "fingerprint": "4066 d911 1609 bc20 de48 69fd 5175 c474"
+  },
+  "carol": {
+   "name": "Carol",
+   "x_sk": "92d46979ac4bb3261b37baeee520ab611ce7e6eb1434bc0b1ef8eb9bbfd69f69",
+   "x_pk": "81d76a979530012bb6d3befd076f0f43b03e87e146c0964d9ee1fcde9a7c8365",
+   "ed_sk": "b01653fffe4f3b5148b15c3f5c9c8835197ed0f1b450bdfe1faf702fadf8f4ed",
+   "ed_pk": "cb2d7e7c538f86f5ba08309ed32f96bcb1018db4416a87bc02116cd88a68a684",
+   "bundle": "cb2d7e7c538f86f5ba08309ed32f96bcb1018db4416a87bc02116cd88a68a68481d76a979530012bb6d3befd076f0f43b03e87e146c0964d9ee1fcde9a7c8365054361726f6cd5cf96c92dfcae5c22e1f21e3f4362df5958ea4a11f3c696f26613b9750956ca19f0596c63ca94f4be26eeba811cab891bd0b4f8d2e10d75dfa8dc4a83a68f0b",
+   "fingerprint": "9aed 19ac bfd4 9d8d e0e9 5f75 90f0 13a6"
+  }
+ },
+ "seals": [
+  {
+   "name": "short text, 64-byte bucket",
+   "sender": "alice",
+   "recipient": "bob",
+   "type": 1,
+   "msg_id": "7e6fd081bbbe901f",
+   "conv_id": "b424c9f4f6ffce2f",
+   "counter": 1,
+   "text": "Hello Bob",
+   "eph_sk": "578e686250e0690cad03df8127c1f72c2a087765619d568b98bab5853e832580",
+   "eph_pk": "45f95b82a5d8a27f4b311716b1cd6bf880ebd0013b7d3a2a0a5725806c809440",
+   "wire": "013b0f64b445f95b82a5d8a27f4b311716b1cd6bf880ebd0013b7d3a2a0a5725806c8094406edccf952e90d63ed123a78f1454de5f9e5f885098e59ddf2901040327e190e6ac2301b91c806785506eb8c59e7180a37f8aaa8ea83d74570dfac5c0d097cfb60250f407f54feae28d5d9c25c73ccdb6",
+   "wire_length": 117
+  },
+  {
+   "name": "43 characters, 128-byte bucket",
+   "sender": "alice",
+   "recipient": "bob",
+   "type": 1,
+   "msg_id": "eff518e203d589f3",
+   "conv_id": "b424c9f4f6ffce2f",
+   "counter": 2,
+   "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "eph_sk": "82ad9e6a72364bed4a2e0ca5c7e4bcfc60a709def331c7d0a9cc7783183c5bb9",
+   "eph_pk": "71e6e7d7d858701516b1873350ae6a5c147d8b93d9e5ea46c3b6e4c05d56497c",
+   "wire": "013b0f64b471e6e7d7d858701516b1873350ae6a5c147d8b93d9e5ea46c3b6e4c05d56497c624c9f2e3909f7321585039c2c31dbaa54420f8b4f276622e9fa31bb91cbd1feba5ba40ab724c7ad07ac5de32d80c0710cc1c333e945d8eed86073a39c4d975a2c98db8a051504f7ca96ec9bab2b8b3d8024f46b6b8ab552790158862b919ab766e49e8aed8a46cff49f1df89dcdce6fc996a6ff08df82585d8f98f2ac0468ee5d8199eb5caf8463c571ef2949930da8",
+   "wire_length": 181
+  },
+  {
+   "name": "42 characters, 64-byte bucket limit",
+   "sender": "bob",
+   "recipient": "alice",
+   "type": 1,
+   "msg_id": "d11a8177516ed74a",
+   "conv_id": "b424c9f4f6ffce2f",
+   "counter": 3,
+   "text": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+   "eph_sk": "fd4c588dd1611ca67d78b140af0254d1a15fc917ebc1cc555b289b9cf3069953",
+   "eph_pk": "441d90f0ad26e79e8a11f80c3714c158a5fbe8de5df24383fc62a768ef362723",
+   "wire": "01bfcb49f7441d90f0ad26e79e8a11f80c3714c158a5fbe8de5df24383fc62a768ef362723de103767e55f77a20c2e6f722b97a900f2eacaa49c957cb0d927692c6b53b2ad544f586720fbe73eb6cc193440ecd335553444c97949eb666af5f04b79a015782e0d998bf0924ed5377d3719819c227c",
+   "wire_length": 117
+  },
+  {
+   "name": "160 characters, 192-byte bucket",
+   "sender": "alice",
+   "recipient": "bob",
+   "type": 1,
+   "msg_id": "7258ee89cd043470",
+   "conv_id": "b424c9f4f6ffce2f",
+   "counter": 4,
+   "text": "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789",
+   "eph_sk": "33059a5ff21d40377aa7d1194d3b07df5dbecc53d5e3ce8eceaf3399a5fae150",
+   "eph_pk": "e8736b2689ea3dcc24cd6a7d614195f7c80270fd320f32761cf915b029a0384b",
+   "wire": "013b0f64b4e8736b2689ea3dcc24cd6a7d614195f7c80270fd320f32761cf915b029a0384bc1ae2629e0e61f9ecfa04687af3e5a16f77fa97eb098538d1f3f33365d8a5d0e04690103837fb1e2a9a3e92a571caf879749d845920e0bfbe1eb7880c8824912d31a51a0a48db800d9fada5cb42854044f90f81cef9c6259dd52e641f03288e80b9d51a1f3f2511adf8114cbc908c0223495dc540c3cbd73a43f0a90f977823b50e55a5b3bead22c552032da32cac79c761dd043e1d7904048a7b76f89ce5099d184c7532bac3b4438365cba335e51e9d26fe8d5fa5ee301b1c1ce22490f2b6597d0d190a6a64e77c5bdae6b6ae52ca4",
+   "wire_length": 245
+  },
+  {
+   "name": "multibyte text",
+   "sender": "carol",
+   "recipient": "bob",
+   "type": 1,
+   "msg_id": "1f6f8173991dfce9",
+   "conv_id": "f601580d3f4ab881",
+   "counter": 5,
+   "text": "Caf\u00e9 \u2713 \ud83c\udf0d",
+   "eph_sk": "91c2803fa8cef2374dd60cb9183fb269a2e4f92b943ccfd3f81f2c2fb380d886",
+   "eph_pk": "9e6d806cf6e047284efa18b9b660da089448d8ada76f40fb3604f55193485245",
+   "wire": "013b0f64b49e6d806cf6e047284efa18b9b660da089448d8ada76f40fb3604f5519348524557bf5e89728d4546dc4380e983071e7a333446c1592b56367045a123aa742b39b7cc9e6fea745384816ac5f0f6921d3bfc9f6c14de18505f85c42f2e25765baa09e116c9d37e5d6a8845959b0b3e96fd",
+   "wire_length": 117
+  },
+  {
+   "name": "acknowledgement, empty text",
+   "sender": "bob",
+   "recipient": "alice",
+   "type": 2,
+   "msg_id": "111f255c51bc853c",
+   "conv_id": "b424c9f4f6ffce2f",
+   "counter": 6,
+   "text": "",
+   "eph_sk": "920a17956a62bb86a26d61292d524250f9a8194c38cf2731ea31cad504946784",
+   "eph_pk": "d40b399a90c5393300ccfad2e81de2ce98c3de1214a713c7c95fe51ca81e8747",
+   "wire": "01bfcb49f7d40b399a90c5393300ccfad2e81de2ce98c3de1214a713c7c95fe51ca81e87477bac3caff6d8412d311ecbac134af3aba0a798ae65997e16ef03102b110e252bf21a88097e7ba85d7efda7a0f639d382a6464153c50240e9301a7786892e3a92b484c66baf72be1eca3d4b4209a4a50b",
+   "wire_length": 117
+  },
+  {
+   "name": "empty text message",
+   "sender": "alice",
+   "recipient": "carol",
+   "type": 1,
+   "msg_id": "af08bc7b48072793",
+   "conv_id": "0c94f40aa1cc4722",
+   "counter": 7,
+   "text": "",
+   "eph_sk": "47661a83f7e815ca563e0dcc622c77aa2ddb4cd1605de30be11e6f791cc4068c",
+   "eph_pk": "0a9df2c909ef6181fa03b09bd982af12dd18d7e23d4f9b81a1d0e88bf50c1139",
+   "wire": "011a599f4c0a9df2c909ef6181fa03b09bd982af12dd18d7e23d4f9b81a1d0e88bf50c11398966b8ebf0e7bde717b34a51993cbe7333649acb9c8636b61c3f339ebbf330734258aa3c43d48cfac05d33332aaadf02555f3f07359bed139597b845ad5b83155e91e9789e0703ae224405d7e84a990f",
+   "wire_length": 117
+  }
+ ],
+ "fragments": [
+  {
+   "envelope_from": "160 characters, 192-byte bucket",
+   "max_frame": 100,
+   "tag": "abcd",
+   "frames": [
+    "f0abcd02013b0f64b4e8736b2689ea3dcc24cd6a7d614195f7c80270fd320f32761cf915b029a0384bc1ae2629e0e61f9ecfa04687af3e5a16f77fa97eb098538d1f3f33365d8a5d0e04690103837fb1e2a9a3e92a571caf879749d845920e0bfbe1eb78",
+    "f0abcd1280c8824912d31a51a0a48db800d9fada5cb42854044f90f81cef9c6259dd52e641f03288e80b9d51a1f3f2511adf8114cbc908c0223495dc540c3cbd73a43f0a90f977823b50e55a5b3bead22c552032da32cac79c761dd043e1d7904048a7b7",
+    "f0abcd226f89ce5099d184c7532bac3b4438365cba335e51e9d26fe8d5fa5ee301b1c1ce22490f2b6597d0d190a6a64e77c5bdae6b6ae52ca4"
+   ]
+  },
+  {
+   "envelope_from": "160 characters, 192-byte bucket",
+   "max_frame": 255,
+   "tag": "1234",
+   "frames": [
+    "013b0f64b4e8736b2689ea3dcc24cd6a7d614195f7c80270fd320f32761cf915b029a0384bc1ae2629e0e61f9ecfa04687af3e5a16f77fa97eb098538d1f3f33365d8a5d0e04690103837fb1e2a9a3e92a571caf879749d845920e0bfbe1eb7880c8824912d31a51a0a48db800d9fada5cb42854044f90f81cef9c6259dd52e641f03288e80b9d51a1f3f2511adf8114cbc908c0223495dc540c3cbd73a43f0a90f977823b50e55a5b3bead22c552032da32cac79c761dd043e1d7904048a7b76f89ce5099d184c7532bac3b4438365cba335e51e9d26fe8d5fa5ee301b1c1ce22490f2b6597d0d190a6a64e77c5bdae6b6ae52ca4"
+   ]
+  },
+  {
+   "envelope_from": "160 characters, 192-byte bucket",
+   "max_frame": 64,
+   "tag": "0001",
+   "frames": [
+    "f0000104013b0f64b4e8736b2689ea3dcc24cd6a7d614195f7c80270fd320f32761cf915b029a0384bc1ae2629e0e61f9ecfa04687af3e5a16f77fa97eb09853",
+    "f00001148d1f3f33365d8a5d0e04690103837fb1e2a9a3e92a571caf879749d845920e0bfbe1eb7880c8824912d31a51a0a48db800d9fada5cb42854044f90f8",
+    "f00001241cef9c6259dd52e641f03288e80b9d51a1f3f2511adf8114cbc908c0223495dc540c3cbd73a43f0a90f977823b50e55a5b3bead22c552032da32cac7",
+    "f00001349c761dd043e1d7904048a7b76f89ce5099d184c7532bac3b4438365cba335e51e9d26fe8d5fa5ee301b1c1ce22490f2b6597d0d190a6a64e77c5bdae",
+    "f00001446b6ae52ca4"
+   ]
+  }
+ ],
+ "reject": [
+  {
+   "name": "flipped ciphertext bit",
+   "wire": "013b0f64b445f95b82a5d8a27f4b311716b1cd6bf880ebd0013b7d3a2a0a5725806c8094406edccf942e90d63ed123a78f1454de5f9e5f885098e59ddf2901040327e190e6ac2301b91c806785506eb8c59e7180a37f8aaa8ea83d74570dfac5c0d097cfb60250f407f54feae28d5d9c25c73ccdb6",
+   "recipient": "bob",
+   "contacts": [
+    "alice"
+   ],
+   "expect": "null"
+  },
+  {
+   "name": "flipped tag bit",
+   "wire": "013b0f64b445f95b82a5d8a27f4b311716b1cd6bf880ebd0013b7d3a2a0a5725806c8094406edccf952e90d63ed123a78f1454de5f9e5f885098e59ddf2901040327e190e6ac2301b91c806785506eb8c59e7180a37f8aaa8ea83d74570dfac5c0d097cfb60250f407f54feae28d5d9c25c73ccdb7",
+   "recipient": "bob",
+   "contacts": [
+    "alice"
+   ],
+   "expect": "null"
+  },
+  {
+   "name": "flipped hint",
+   "wire": "013b0e64b445f95b82a5d8a27f4b311716b1cd6bf880ebd0013b7d3a2a0a5725806c8094406edccf952e90d63ed123a78f1454de5f9e5f885098e59ddf2901040327e190e6ac2301b91c806785506eb8c59e7180a37f8aaa8ea83d74570dfac5c0d097cfb60250f407f54feae28d5d9c25c73ccdb6",
+   "recipient": "bob",
+   "contacts": [
+    "alice"
+   ],
+   "expect": "null"
+  },
+  {
+   "name": "flipped ephemeral key",
+   "wire": "013b0f64b445f95b82a5d9a27f4b311716b1cd6bf880ebd0013b7d3a2a0a5725806c8094406edccf952e90d63ed123a78f1454de5f9e5f885098e59ddf2901040327e190e6ac2301b91c806785506eb8c59e7180a37f8aaa8ea83d74570dfac5c0d097cfb60250f407f54feae28d5d9c25c73ccdb6",
+   "recipient": "bob",
+   "contacts": [
+    "alice"
+   ],
+   "expect": "null"
+  },
+  {
+   "name": "addressed to someone else",
+   "wire": "013b0f64b445f95b82a5d8a27f4b311716b1cd6bf880ebd0013b7d3a2a0a5725806c8094406edccf952e90d63ed123a78f1454de5f9e5f885098e59ddf2901040327e190e6ac2301b91c806785506eb8c59e7180a37f8aaa8ea83d74570dfac5c0d097cfb60250f407f54feae28d5d9c25c73ccdb6",
+   "recipient": "carol",
+   "contacts": [
+    "alice"
+   ],
+   "expect": "null"
+  },
+  {
+   "name": "sender not a contact",
+   "wire": "013b0f64b445f95b82a5d8a27f4b311716b1cd6bf880ebd0013b7d3a2a0a5725806c8094406edccf952e90d63ed123a78f1454de5f9e5f885098e59ddf2901040327e190e6ac2301b91c806785506eb8c59e7180a37f8aaa8ea83d74570dfac5c0d097cfb60250f407f54feae28d5d9c25c73ccdb6",
+   "recipient": "bob",
+   "contacts": [
+    "carol"
+   ],
+   "expect": "null"
+  },
+  {
+   "name": "truncated by one byte",
+   "wire": "013b0f64b445f95b82a5d8a27f4b311716b1cd6bf880ebd0013b7d3a2a0a5725806c8094406edccf952e90d63ed123a78f1454de5f9e5f885098e59ddf2901040327e190e6ac2301b91c806785506eb8c59e7180a37f8aaa8ea83d74570dfac5c0d097cfb60250f407f54feae28d5d9c25c73ccd",
+   "recipient": "bob",
+   "contacts": [
+    "alice"
+   ],
+   "expect": "error"
+  },
+  {
+   "name": "unknown version",
+   "wire": "023b0f64b445f95b82a5d8a27f4b311716b1cd6bf880ebd0013b7d3a2a0a5725806c8094406edccf952e90d63ed123a78f1454de5f9e5f885098e59ddf2901040327e190e6ac2301b91c806785506eb8c59e7180a37f8aaa8ea83d74570dfac5c0d097cfb60250f407f54feae28d5d9c25c73ccdb6",
+   "recipient": "bob",
+   "contacts": [
+    "alice"
+   ],
+   "expect": "error"
+  }
+ ],
+ "accept": [
+  {
+   "name": "sender found among several contacts",
+   "wire": "013b0f64b445f95b82a5d8a27f4b311716b1cd6bf880ebd0013b7d3a2a0a5725806c8094406edccf952e90d63ed123a78f1454de5f9e5f885098e59ddf2901040327e190e6ac2301b91c806785506eb8c59e7180a37f8aaa8ea83d74570dfac5c0d097cfb60250f407f54feae28d5d9c25c73ccdb6",
+   "recipient": "bob",
+   "contacts": [
+    "carol",
+    "alice"
+   ],
+   "sender": "alice"
+  }
+ ],
+ "limits": [
+  {
+   "char": "a",
+   "repeat": 160,
+   "ok": true
+  },
+  {
+   "char": "a",
+   "repeat": 161,
+   "ok": false
+  },
+  {
+   "char": "\u00e9",
+   "repeat": 85,
+   "ok": true
+  },
+  {
+   "char": "\u00e9",
+   "repeat": 86,
+   "ok": false
+  }
+ ],
+ "bad_bundles": [
+  {
+   "name": "flipped name byte",
+   "bundle": "168943680f95712fb106fa237ee702946c8efe6b89dabb0111f423b0a4d9f48cdff6c1db58fa8a074ae2cd6235d509ade1bc016a6b03775a88bd6d945053461b05416d696365ed2fbedfd9936de69e547afdaa5f744d6c6461eb7db09dcfd4d9494a54ca40383ec8ee7185eb7863862ad8bf6dec3deb49cc159150301aa7b8544c007d371208"
+  },
+  {
+   "name": "flipped signature bit",
+   "bundle": "168943680f95712fb106fa237ee702946c8efe6b89dabb0111f423b0a4d9f48cdff6c1db58fa8a074ae2cd6235d509ade1bc016a6b03775a88bd6d945053461b05416c696365ed2fbedfd9936de69e547afdaa5f744d6c6461eb7db09dcfd4d9494a54ca40383ec8ee7185eb7863862ad8bf6dec3deb49cc159150301aa7b8544c007d371209"
+  },
+  {
+   "name": "truncated",
+   "bundle": "168943680f95712fb106fa237ee702946c8efe6b89dabb0111f423b0a4d9f48cdff6c1db58fa8a074ae2cd6235d509ade1bc016a6b03775a88bd6d945053461b05416c696365ed2fbedfd9936de69e547afdaa5f744d6c6461eb7db09dcfd4d9494a54ca40383ec8ee7185eb7863862ad8bf6dec3deb49cc159150301aa7b8544c007d3712"
+  }
+ ],
+ "conv_ids": [
+  {
+   "a": "alice",
+   "b": "bob",
+   "conv_id": "c48b302f74ba863e"
+  },
+  {
+   "a": "bob",
+   "b": "alice",
+   "conv_id": "c48b302f74ba863e"
+  },
+  {
+   "a": "alice",
+   "b": "carol",
+   "conv_id": "0cac84d5aceea5a6"
+  },
+  {
+   "a": "bob",
+   "b": "carol",
+   "conv_id": "6a7cb3d0c5898f02"
+  }
+ ]
+}
