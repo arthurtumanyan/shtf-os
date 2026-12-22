@@ -1,6 +1,6 @@
 # SHTF OS User Guide
 
-**Version 0.10.0** · © 2026 Scot D Forshaw · Apache-2.0 · Toridion
+**Version 0.12.1** · © 2026 Scot D Forshaw · Apache-2.0 · Toridion
 
 SHTF OS is a small, signed, self-contained "operating system" that runs in a web browser. It is one HTML file. You open it, check that it is genuine, unlock an encrypted vault, and work with a set of built-in apps. It is designed for the day your normal computer, network or cloud account is gone: ransomware, fire, theft, a hack.
 
@@ -11,8 +11,9 @@ SHTF OS is a small, signed, self-contained "operating system" that runs in a web
 - Opens from a single file, with no installation and no server.
 - Checks its own code at start-up against a signature (Ed25519) and refuses to run if anything has been altered.
 - Keeps your files in an **encrypted vault** (AES-256-GCM, key derived from your passphrase with PBKDF2-SHA256, 600,000 rounds). The vault is a single file you can copy, back up or store anywhere.
-- Includes first-party apps: Vault, Text, Writer, Mail, Hex, Terminal, Images, Player, BASIC, Locator, Weather, APRS, Clock, Authenticator and System.
-- Makes no network connections unless you ask it to (time sync, weather, APRS, or a WebSocket/serial terminal).
+- Includes first-party apps: Vault, Text, Writer, Mail, Hex, Terminal, Images, Player, BASIC, Locator, Map, Camera, Archive, Calendar, Contacts, Checklist, Weather, APRS, Messenger, Clock, Authenticator and System, plus Host on the SHTF OS USB image.
+- Makes no network connections unless you ask it to (time sync, weather, APRS, a WebSocket/serial terminal, or a Messenger direct link).
+- Sends encrypted messages (Messenger) by code, by a direct browser-to-browser link, or over a LoRa radio board on licence-exempt 868 MHz.
 
 ## 2. Getting it and checking it
 
@@ -23,6 +24,7 @@ Download these files from the project's GitHub Releases page. You need `shtf-os.
 | `shtf-os.html` | The standard build. WebSocket access only to `localhost` / `127.0.0.1`. |
 | `shtf-os-net.html` | The "net" build. WebSocket access to any host (asks first for non-private addresses). |
 | `shtf-os.sha256` | The published checksums and the publisher key. |
+| `shtf-modem-heltec-v3-<version>.bin` and `.bin.sha256` | Optional. Firmware for the Heltec WiFi LoRa 32 V3 radio board used by Messenger. Check it with `shasum -a 256` against the `.sha256` file. See `docs/RADIO_MODEM.md`. |
 
 Always keep a copy on a USB stick or other medium that is separate from your main computer.
 
@@ -351,11 +353,11 @@ Short end-to-end encrypted messages (160 characters) between two SHTF OS users. 
 
 If you add a code from someone with the same name as an existing contact but different keys, Messenger warns you. Replace the old keys only if that person told you their keys changed.
 
-**Direct link.** Two people can also message live, browser to browser, with no server. It takes two codes, one each way, and only one of you starts. The starter presses **Connect**, then **I’m starting it**, and sends the other person the OFFER code (`SHTFOFFER1:…`). The other person presses **Connect**, then **I was sent a code**, pastes it, confirms, and sends back the ANSWER code (`SHTFANSWER1:…`). The starter pastes that into the box in the window where the offer is still showing, and presses **Connect**. Both sides then show **Direct link, verified**, queued messages go across by themselves, and the button changes from **Seal** to **Send**. Receipts are automatic. If the check fails, the link closes and says so. A code pasted in the wrong place is refused with a message saying which code is needed. Connecting shows each person's network address to the other. **Disconnect** ends it, and sealing falls back to hand-over codes.
+**Direct link.** Two people can also message live, browser to browser, with no message server. Messages on the link are still sealed. It takes two codes, one each way, and only one of you starts. The starter presses **Connect**, then **I’m starting it**, and sends the other person the OFFER code (`SHTFOFFER1:…`). The other person presses **Connect**, then **I was sent a code**, pastes it, confirms, and sends back the ANSWER code (`SHTFANSWER1:…`). The starter pastes that into the box in the window where the offer is still showing, and presses **Connect**. Both sides then show **Direct link, verified**, queued messages go across by themselves, and the button changes from **Seal** to **Send**. Receipts are automatic. If the check fails, the link closes and says so. A code pasted in the wrong place is refused with a message saying which code is needed. Connecting shows each person's network address to the other. **Disconnect** ends it. Sending then goes by the radio if one is connected, otherwise by hand-over codes.
 
-**Radio (LoRa).** With a Heltec WiFi LoRa 32 V3 running the SHTF modem firmware (`tools/heltec-modem`), Messenger can send and receive sealed messages over licence-exempt 868 MHz radio. It needs Chrome or Edge. Press **Radio**, then **Connect radio**, and choose the board's USB port. The standard settings are 869.525 MHz, SF9, 125 kHz, 14 dBm, 10 % duty; both ends must use the same. The board enforces the legal duty-cycle limit: after each message it rests (the standard preset allows 10 %, so about 6 seconds for a 0.6 s message), and a message sent too soon stays in the Outbox with a note saying how long to wait. For bench testing, a box in the Radio dialog switches the rest off until you disconnect; the limit is a legal one, so you are then responsible for keeping to it. Sending goes by the live direct link if there is one, otherwise by the radio, otherwise by hand-over codes. Receipts go back by radio by themselves. Packets that are not for you are counted and thrown away. Holding the PRG button on the board for about 1.5 seconds shows a test message in the chat; it comes from the board over USB, not over the air. Messages are sealed, but never use amateur-radio frequencies for them.
+**Radio (LoRa).** With a Heltec WiFi LoRa 32 V3 running the SHTF modem firmware (`tools/heltec-modem`), Messenger can send and receive sealed messages over licence-exempt 868 MHz radio. It needs Chrome or Edge. Press **Radio**, then **Connect radio**, and choose the board's USB port. The standard settings are 869.525 MHz, SF9, 125 kHz, 14 dBm, 10 % duty; both ends must use the same. The board enforces the legal duty-cycle limit: after each message it rests (the standard preset allows 10 %, so about 6 seconds for a 0.6 s message), and a message sent too soon stays in the Outbox with a note saying how long to wait. For bench testing, a box in the Radio dialog switches the rest off until you disconnect; the limit is a legal one, so you are then responsible for keeping to it. Sending goes by the live direct link if there is one, otherwise by the radio, otherwise by hand-over codes. Receipts go back by radio by themselves. Packets that are not for you are counted and thrown away. The board has one usable button, PRG. A short press shows its next screen (status, settings, duty cycle, activity, help); holding it for about 1.5 seconds runs the action shown at the bottom of the screen. On the Home screen that is a test message in the chat, which comes from the board over USB, not over the air. Flashing and troubleshooting are in `docs/RADIO_MODEM.md`. Messages are sealed, but never use amateur-radio frequencies for them.
 
-**Network.** A direct link works on the same network, and across the internet where the two networks allow it. If it will not connect across the internet, enter a STUN server in **Network** (for example `stun:stun.example.org:3478`). Its operator then sees your public network address when you connect. The default is none. `tools/stun-server.py` is a small STUN server you can run on a Raspberry Pi or any Linux machine; see `tools/stun-server.md`.
+**Network.** A direct link needs no setup on the same network. Across the internet, set a STUN server in **Network** first (for example `stun:stun.example.org:3478`); without one it will normally fail. The STUN server's operator then sees your public network address when you connect. The default is none. Some networks, such as mobile carriers and corporate firewalls, block direct links even with one, because there is no relay. Use the radio or hand-over codes instead. `tools/stun-server.py` is a small STUN server you can run on a Raspberry Pi or any Linux machine; see `tools/stun-server.md`.
 
 Group messages are not in it yet. Messages cannot be read by anyone without the recipient's keys, but anyone who sees a code can tell roughly how long the message is and who it is addressed to.
 
@@ -384,6 +386,7 @@ Settings are saved in the **home vault**: the first vault you unlock, or the one
 - A forgotten passphrase with no recovery key. The data cannot be recovered.
 - Old copies. After a re-key, the old vault still opens with the old keys.
 - A bad download. Always check the hash and the fingerprint.
+- Messenger is new. Its message sealing has had no independent review and has no forward secrecy: if a long-term key is stolen, saved messages from the past can be read. A direct link shows each side's network address to the other. Radio is a broadcast: anyone in range can see that a packet was sent and how large it was, not what it says.
 
 **Good habits.**
 
@@ -405,12 +408,15 @@ Settings are saved in the **home vault**: the first vault you unlock, or the one
 | Weather shows an error | Check the internet connection, then the host settings. A blocked host needs a rebuild with the weather host flags. |
 | WebSocket refused | The standard build only allows localhost. Use the net build for other hosts. |
 | Serial button does nothing | Web Serial is supported only in Chrome and Edge, and only on secure pages (https or file). |
+| The radio board is not in the port list | Use Chrome or Edge, close any other program using the board, and unplug and replug it. If no port appears, install the Silicon Labs CP210x driver. Choose `cu.usbserial-…` on macOS. |
+| "The radio is resting" | The duty-cycle limit. The message stays in the Outbox and goes when the rest ends (about 6 seconds with the standard preset). |
+| A direct link will not connect | Check that both sides pasted the right code in the right place. Across the internet, enter a STUN server in **Network**. |
 | Time-based codes are wrong | Open Clock and use **Sync from network**. |
 | Vault will not unlock after re-keying | You are using the old file with new keys or the reverse. Check which file you opened. |
 
 ## 10. Limits and untested items
 
-Tested with an automated test suite against the test build. Not yet tested: live weather requests, real serial hardware, a real `ttyd` gateway, native file pickers on every platform, and mobile browsers. The vault format and code have not had an independent cryptographic review.
+Tested with an automated test suite against the test build. Not yet tested: live weather requests, a real `ttyd` gateway, native file pickers on every platform, and mobile browsers. Messenger is new: Chrome and Edge are tested, Firefox and Safari are not (they have no Web Serial, so no radio), radio range testing with two boards is only beginning, and groups are not implemented. The vault format and code have not had an independent cryptographic review.
 
 ## 11. Licence and credits
 
