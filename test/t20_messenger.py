@@ -112,6 +112,13 @@ async def main():
         chk('a different key for the same name raises a warning', 'Warning' in t and 'different keys' in t, t)
         await close_dlg(B, 'Cancel')
         chk('Bob still has exactly one Alice', (await B.inner_text('.mg-list')).count('Alice') == 1)
+        # start menu: Messenger sits under Communications, not Other
+        await A.keyboard.press('Control+k'); await A.wait_for_selector('.launcher .hd')
+        heads = await A.evaluate("[...document.querySelectorAll('.launcher .res > *')].map(e=>e.classList.contains('hd')?'#'+e.textContent:e.textContent.slice(0,9))")
+        i = heads.index('#Communications'); j = next((k for k in range(i + 1, len(heads)) if heads[k].startswith('#')), len(heads))
+        chk('Messenger is listed under Communications', any(x.startswith('Messenger') for x in heads[i + 1:j]), heads)
+        chk('there is no Other section for it', '#Other' not in heads or not any(x.startswith('Messenger') for x in heads[heads.index('#Other') + 1:]), heads)
+        await A.keyboard.press('Escape')
         # no console errors / CSP violations anywhere
         for n, e in (('Alice', ea), ('Bob', eb), ('Alice2', ec)): chk('no page errors for ' + n, not e, e)
         await b.close()

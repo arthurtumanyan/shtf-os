@@ -11,7 +11,7 @@
   const CATS = [
     ['Files and documents', ['files', 'text', 'writer', 'archive', 'hex', 'images']],
     ['Organise', ['calendar', 'contacts', 'checklist']],
-    ['Communications', ['mail', 'aprs', 'terminal']],
+    ['Communications', ['mail', 'messenger', 'aprs', 'terminal']],
     ['Media', ['camera', 'player']],
     ['Programming', ['basic', 'run', 'tools']],
     ['Field', ['locator', 'map', 'weather', 'clock']],
