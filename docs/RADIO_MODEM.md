@@ -55,15 +55,17 @@ Both ends need the same radio settings. The standard preset is 869.525 MHz, SF9,
 
 ## The board's buttons and screens
 
-* PRG, short press: next screen (Home, Radio settings, Activity, three Help pages, About).
-* PRG, hold for 1.5 seconds: a test message to Messenger, "SHTF radio test OK". It comes from the board over USB and does not use the radio. It proves the USB link.
+* The board has one usable button, PRG. RST only restarts the board.
+* PRG, short press: next screen (Home, Radio settings, Duty cycle, Activity, three Help pages, About). The page number is at the bottom right.
+* PRG, hold for 1.5 seconds: the action named at the bottom left. On Home ("hold:test") it sends a test message to Messenger, "SHTF radio test OK". It comes from the board over USB and does not use the radio, and it proves the USB link. On Activity ("hold:clear") it resets the counters.
 * The screen sleeps after a minute and wakes on a press or radio activity.
 
 ## Rules the board enforces
 
 * Only licence-exempt channels in 868.0 to 868.6 MHz (1 % duty), 868.7 to 869.2 MHz (0.1 %) and 869.4 to 869.65 MHz (10 %). Anything else is refused.
 * Power at most 14 dBm.
-* A duty-cycle rest after every packet. A message sent during the rest stays in the Outbox with a note saying how long to wait.
+* A duty-cycle rest after every packet. A message sent during the rest stays in the Outbox with a note saying how long to wait. The standard preset uses 10 %, the most the 869.4 to 869.65 MHz band allows: a message of 0.6 s on air is followed by a rest of about 6 s.
+* For bench testing, **Messenger > Radio** has a box, "Switch the rest between messages off (testing only)" (firmware 0.2.0 or later). The duty-cycle limit is a legal limit, so with the box ticked you are responsible for keeping to it. Frequency, power and band limits still apply. It switches itself off when you disconnect or unplug the board, and it is not saved.
 * These limits are for the UK and EU. Other regions are not supported: the firmware will not tune to 915 MHz or other bands.
 
 Sealed messages must never be sent on amateur-radio frequencies. Check the rules for licence-exempt devices where you are.

@@ -47,7 +47,7 @@ def decode_stream(data):
     return frames, bad
 
 def cfg_bytes(c):
-    return (c['freqKHz'].to_bytes(4, 'big') + bytes([c['bw'], c['sf'], c['cr'], c['power'] & 255, c['sync'], c['preamble']]) + c['duty'].to_bytes(2, 'big'))
+    return (c['freqKHz'].to_bytes(4, 'big') + bytes([c['bw'], c['sf'], c['cr'], c['power'] & 255, c['sync'], c['preamble']]) + ((c['duty'] & 0x7FFF) | (0x8000 if c.get('noDuty') else 0)).to_bytes(2, 'big'))
 
 def band_of(f, bw):
     half = BW_KHZ[bw] / 2

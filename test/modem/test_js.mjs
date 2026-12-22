@@ -20,6 +20,10 @@ ok(Math.abs(L.airtimeMs(Object.assign({}, L.PRESETS.standard, { sf: 12 }), 245) 
 for (const c of v.configs) { const r = L.checkConfig(c.cfg); ok(r.ok === c.ok, 'config ' + c.name); if (c.ok) ok(r.cfg.duty === c.duty, 'duty ' + c.name); }
 for (const k in L.PRESETS) { const { label, ...c } = L.PRESETS[k]; ok(L.checkConfig(c).ok, 'preset ' + k); }
 const ack = L.readHelloAck(Uint8Array.of(1, 0, 1, 0, 1, 0, 7, 255)); ok(ack.board === 1 && ack.fw === '0.1.0' && ack.caps === 7 && ack.maxFrame === 255, 'hello ack');
-const cb = L.cfgBytes(v.configs[0].cfg); ok(JSON.stringify(L.readCfg(cb)) === JSON.stringify(v.configs[0].cfg), 'cfg roundtrip');
+const cb = L.cfgBytes(v.configs[0].cfg); { const rc = L.readCfg(cb); ok(Object.keys(v.configs[0].cfg).every(k => rc[k] === v.configs[0].cfg[k]) && rc.noDuty === false, 'cfg roundtrip');
+  const o = L.readCfg(L.cfgBytes(Object.assign({}, v.configs[0].cfg, { noDuty: true }))); ok(o.noDuty === true && o.duty === v.configs[0].cfg.duty, 'override flag roundtrip (bit 15)');
+  ok(L.cfgBytes(Object.assign({}, v.configs[0].cfg, { noDuty: true }))[10] & 0x80, 'flag sits in bit 15 of the duty field');
+  ok(L.checkConfig(Object.assign({}, v.configs[0].cfg, { noDuty: true })).cfg.noDuty === true && L.checkConfig(Object.assign({}, v.configs[0].cfg, { noDuty: true, freqKHz: 915000 })).ok === false, 'checkConfig keeps the flag and still refuses other bands');
+  ok(L.PRESETS.standard.duty === 100 && L.bandOf(L.PRESETS.standard.freqKHz, L.PRESETS.standard.bw).cap === 100, 'standard preset uses the band cap (10 percent)'); }
 const rx = L.readRx(Uint8Array.of(0xFF, 0x6A, 0xF4, 9, 8)); ok(rx.rssi === -15 && rx.snr === -3 && rx.frame.length === 2, 'rx parse');
 console.log(bad ? bad + ' FAILED of ' + n : n + ' checks passed'); process.exit(bad ? 1 : 0);

@@ -7,16 +7,16 @@
   function push(bytes) { if (sim.waiting) { const w = sim.waiting; sim.waiting = null; w({ done: false, value: bytes }); } else sim.queue.push(bytes); }
   function handle(f) {
     const p = f.payload;
-    if (f.type === C.HELLO) { if (sim.ignoreHello > 0) { sim.ignoreHello--; return; } out(R.HELLO_ACK, f.seq, [1, 0, 1, 0, 1, 0, 5, 255]); }
+    if (f.type === C.HELLO) { if (sim.ignoreHello > 0) { sim.ignoreHello--; return; } out(R.HELLO_ACK, f.seq, [1, 0, 2, 0, 1, 0, 13, 255]); }
     else if (f.type === C.CONFIG) {
       const c = D.readCfg(p), r = D.checkConfig(c);
       if (!r.ok) return out(R.ERROR, f.seq, [r.code, f.type]);
-      sim.cfg = r.cfg; sim.cfgCount++; sim.rxOn = true; out(R.CONFIG_OK, f.seq, D.cfgBytes(r.cfg));
+      sim.cfg = r.cfg; if (r.cfg.noDuty) sim.nextTx = 0; sim.cfgCount++; sim.rxOn = true; out(R.CONFIG_OK, f.seq, D.cfgBytes(r.cfg));
     } else if (f.type === C.TX) {
       if (!sim.cfg) return out(R.TX_REFUSED, f.seq, [D.REFUSED.NOT_CONFIGURED, 0, 0, 0, 0]);
       const now = Date.now(); if (now < sim.nextTx) return out(R.TX_REFUSED, f.seq, [D.REFUSED.DUTY, ...be32(sim.nextTx - now)]);
-      const air = Math.round(D.airtimeMs(sim.cfg, p.length)), rest = D.restMs(air, sim.cfg.duty);
-      sim.tx.push(Array.from(p)); sim.txCount++; sim.nextTx = now + air + rest; out(R.TX_DONE, f.seq, [...be32(air), ...be32(rest)]);
+      const air = Math.round(D.airtimeMs(sim.cfg, p.length)), rest = sim.cfg.noDuty ? 0 : D.restMs(air, sim.cfg.duty);
+      sim.tx.push(Array.from(p)); sim.txCount++; if (rest) sim.nextTx = now + air + rest; out(R.TX_DONE, f.seq, [...be32(air), ...be32(rest)]);
     } else if (f.type === C.STATUS) out(R.STATUS, f.seq, [sim.cfg ? 1 : 0, sim.rxOn ? 1 : 0, ...be32(sim.txCount), ...be32(sim.rxCount), ...be32(0), ...be32(0), ...be32(Math.max(0, sim.nextTx - Date.now()))]);
     else if (f.type === C.RX_ON) { sim.rxOn = !!p[0]; out(R.OK, f.seq, [f.type]); }
     else out(R.ERROR, f.seq, [1, f.type]);

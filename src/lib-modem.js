@@ -80,12 +80,12 @@
     if (p.length !== 8) throw new ModemError('bad HELLO_ACK');
     return { proto: p[0], fw: p[1] + '.' + p[2] + '.' + p[3], board: p[4], caps: u16(p, 5), maxFrame: p[7] };
   }
-  const CAP = { BUTTON_TEST: 1, DISPLAY: 2, DUTY: 4 };
+  const CAP = { BUTTON_TEST: 1, DISPLAY: 2, DUTY: 4, NO_DUTY: 8 };   // NO_DUTY: the board accepts the 'no rest' flag (bit 15 of the duty field), for testing
   const BOARDS = { 1: 'Heltec WiFi LoRa 32 V3' };
-  const cfgBytes = c => Uint8Array.from([...w32(c.freqKHz), c.bw, c.sf, c.cr, c.power & 255, c.sync, c.preamble, ...w16(c.duty)]);
+  const cfgBytes = c => Uint8Array.from([...w32(c.freqKHz), c.bw, c.sf, c.cr, c.power & 255, c.sync, c.preamble, ...w16((c.duty & 0x7FFF) | (c.noDuty ? 0x8000 : 0))]);
   function readCfg(p) {
     if (p.length !== 12) throw new ModemError('bad CONFIG');
-    return { freqKHz: u32(p, 0), bw: p[4], sf: p[5], cr: p[6], power: i8(p, 7), sync: p[8], preamble: p[9], duty: u16(p, 10) };
+    return { freqKHz: u32(p, 0), bw: p[4], sf: p[5], cr: p[6], power: i8(p, 7), sync: p[8], preamble: p[9], duty: u16(p, 10) & 0x7FFF, noDuty: (u16(p, 10) & 0x8000) !== 0 };
   }
   const txBytes = f => Uint8Array.from(f);
   const readTxDone = p => { if (p.length !== 8) throw new ModemError('bad TX_DONE'); return { airtimeMs: u32(p, 0), waitMs: u32(p, 4) }; };
@@ -118,7 +118,7 @@
     if (RESERVED_SYNC.includes(c.sync)) return bad(ERR.SYNC, 'that sync word belongs to LoRaWAN or another network');
     if (c.preamble < 6 || c.preamble > 32) return bad(ERR.RANGE, 'preamble must be 6 to 32');
     if (c.duty < 1 || c.duty > 1000) return bad(ERR.RANGE, 'duty cycle must be 0.1 to 100 percent');
-    return { ok: true, cfg: Object.assign({}, c, { duty: Math.min(c.duty, band.cap) }), band };
+    return { ok: true, cfg: Object.assign({}, c, { duty: Math.min(c.duty, band.cap), noDuty: !!c.noDuty }), band };
   }
   // Time on air in milliseconds (Semtech formula, explicit header, CRC on, 8 preamble symbols unless set).
   function airtimeMs(c, len) {
@@ -131,9 +131,9 @@
   const restMs = (airMs, duty) => Math.ceil(airMs * (1000 - duty) / duty);
 
   const PRESETS = {
-    standard: { label: 'Standard: SF9, 125 kHz, about 1.2 s per message', freqKHz: 869525, bw: 1, sf: 9, cr: 5, power: 14, sync: 0x5A, preamble: 8, duty: 10 },
-    far: { label: 'Long range: SF11, 125 kHz, about 4 s per message', freqKHz: 869525, bw: 1, sf: 11, cr: 5, power: 14, sync: 0x5A, preamble: 8, duty: 10 },
-    fast: { label: 'Short range, fast: SF7, 125 kHz, about 0.4 s per message', freqKHz: 869525, bw: 1, sf: 7, cr: 5, power: 14, sync: 0x5A, preamble: 8, duty: 10 },
+    standard: { label: 'Standard: SF9, 125 kHz, about 1.2 s per message', freqKHz: 869525, bw: 1, sf: 9, cr: 5, power: 14, sync: 0x5A, preamble: 8, duty: 100 },
+    far: { label: 'Long range: SF11, 125 kHz, about 4 s per message', freqKHz: 869525, bw: 1, sf: 11, cr: 5, power: 14, sync: 0x5A, preamble: 8, duty: 100 },
+    fast: { label: 'Short range, fast: SF7, 125 kHz, about 0.4 s per message', freqKHz: 869525, bw: 1, sf: 7, cr: 5, power: 14, sync: 0x5A, preamble: 8, duty: 100 },
   };
 
   const api = { PROTO, MAX_PAYLOAD, MAX_RADIO_FRAME, C, R, ERR, REFUSED, CAP, BOARDS, BW_KHZ, BANDS, RESERVED_SYNC, PRESETS, MAX_POWER_DBM, ModemError, hex, unhex, crc16, encode, Parser,

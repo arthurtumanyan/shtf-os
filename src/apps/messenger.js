@@ -342,7 +342,7 @@
         if (!done) closeLink(l);
       }
       // ---------------------------------------------------------------- radio: a USB LoRa modem (Web Serial), see src/lib-modem.js
-      const radio = { state: 'off', port: null, reader: null, writer: null, parser: null, seq: 0, wait: new Map(), chain: Promise.resolve(), info: null, cfg: null, status: null, heard: 0, other: 0, notes: [], restUntil: 0, onChange: null, rxq: Promise.resolve(), poll: null };
+      const radio = { noDuty: false, state: 'off', port: null, reader: null, writer: null, parser: null, seq: 0, wait: new Map(), chain: Promise.resolve(), info: null, cfg: null, status: null, heard: 0, other: 0, notes: [], restUntil: 0, onChange: null, rxq: Promise.resolve(), poll: null };
       const radioChanged = () => { drawSide(); drawMain(); if (radio.onChange) radio.onChange(); };
       const presetCfg = p => { const c = Object.assign({}, D.PRESETS[p] || D.PRESETS.standard); delete c.label; return c; };
       const wantedCfg = () => settings.radio.preset === 'custom' && settings.radio.cfg ? settings.radio.cfg : presetCfg(settings.radio.preset);
@@ -372,7 +372,7 @@
         if (radio.port === port) { await radioClose(); K.ui.toast('The radio was disconnected', 'warn'); }
       }
       async function radioClose() {
-        const p = radio.port; radio.port = null; radio.state = 'off'; clearInterval(radio.poll); radio.poll = null; radio.cfg = null; radio.info = null; radio.status = null;
+        const p = radio.port; radio.port = null; radio.state = 'off'; clearInterval(radio.poll); radio.poll = null; radio.cfg = null; radio.info = null; radio.status = null; radio.noDuty = false;
         for (const w of radio.wait.values()) { clearTimeout(w.t); w.rej(new Error('The radio is not connected')); } radio.wait.clear();
         try { if (radio.reader) await radio.reader.cancel(); } catch (e) { /* closing */ }
         try { if (radio.writer) radio.writer.releaseLock(); } catch (e) { /* closing */ }
@@ -399,7 +399,7 @@
         const ok = await radioApply(); radioChanged(); return ok;
       }
       async function radioApply() {
-        const chk = D.checkConfig(wantedCfg()); if (!chk.ok) { K.ui.toast('Radio settings: ' + chk.error, 'bad'); return false; }
+        const chk = D.checkConfig(Object.assign({}, wantedCfg(), { noDuty: !!radio.noDuty && !!radio.info && !!(radio.info.caps & D.CAP.NO_DUTY) })); if (!chk.ok) { K.ui.toast('Radio settings: ' + chk.error, 'bad'); return false; }
         try {
           const f = await rcmd(D.C.CONFIG, D.cfgBytes(chk.cfg), 3000);
           if (f.type !== D.R.CONFIG_OK) { K.ui.toast('The radio refused those settings (code ' + (f.payload[0] || '?') + ')', 'bad'); radio.cfg = null; return false; }
@@ -457,13 +457,17 @@
           const t117 = D.airtimeMs(w, 117), t245 = D.airtimeMs(w, 245);
           body.append(h('div', { class: 'mut', style: { fontSize: '12px', margin: '6px 0' } }, 'About ' + (t117 / 1000).toFixed(1) + ' to ' + (t245 / 1000).toFixed(1) + ' s on air per message. After each message the radio waits up to ' + Math.round(1000 / w.duty) + ' times the air time before it sends the next (the duty-cycle limit, enforced inside the radio).'),
             h('div', { class: 'mut', style: { fontSize: '12px', marginBottom: '6px' } }, 'Sealed messages only go on licence-exempt 868 MHz channels. Never put them on amateur-radio frequencies: that is not allowed under the UK licence.'));
+          if (st === 'ready' && info && (info.caps & D.CAP.NO_DUTY)) {
+            const ov = h('input', { type: 'checkbox', checked: !!radio.noDuty, onchange: async e => { radio.noDuty = e.target.checked; if (radio.noDuty) K.ui.toast('Duty-cycle rest is OFF until you disconnect. For bench testing only.', 'warn'); await radioApply(); draw(); } });
+            body.append(h('label', { class: 'row', style: { fontSize: '12px', margin: '6px 0', gap: '6px', alignItems: 'flex-start' } }, ov, h('span', null, h('b', null, 'Switch the rest between messages off (testing only). '), 'The 868 MHz duty-cycle limit is a legal limit: with this on, you are responsible for keeping to it. It switches itself off when you disconnect or unplug the board.')));
+          }
           body.append(btn('Save and apply', async () => {
             if (f) { const c = f(), r = D.checkConfig(c); if (!r.ok) { msg.textContent = r.error; return; } settings.radio.cfg = c; }
             msg.textContent = ''; await saveSettings(); if (radio.state === 'ready') await radioApply(); K.ui.toast('Radio settings saved', 'ok'); draw();
           }, true), msg);
           if (st === 'ready') {
             const s = radio.status, ec = radio.cfg;
-            body.append(h('div', { class: 'mut', style: { fontSize: '12px', marginTop: '8px' } }, ec ? 'In use: ' + (ec.freqKHz / 1000).toFixed(3) + ' MHz, SF' + ec.sf + ', ' + D.BW_KHZ[ec.bw] + ' kHz, ' + ec.power + ' dBm, duty ' + ec.duty / 10 + ' %' : 'Not configured yet.'),
+            body.append(h('div', { class: 'mut', style: { fontSize: '12px', marginTop: '8px' } }, ec ? 'In use: ' + (ec.freqKHz / 1000).toFixed(3) + ' MHz, SF' + ec.sf + ', ' + D.BW_KHZ[ec.bw] + ' kHz, ' + ec.power + ' dBm, duty ' + (ec.noDuty ? 'limit OFF (testing)' : ec.duty / 10 + ' %') : 'Not configured yet.'),
               h('div', { class: 'mut', style: { fontSize: '12px' } }, 'Heard ' + radio.heard + ' packets, ' + radio.other + ' not for you (counted, not stored).' + (s ? ' Board: sent ' + s.txCount + ', received ' + s.rxCount + ', damaged ' + s.rxBad + (s.waitMs ? ', resting ' + Math.ceil(s.waitMs / 1000) + ' s' : '') + '.' : '')),
               h('div', { class: 'mut', style: { fontSize: '12px', marginTop: '6px' } }, 'Test: hold the PRG button on the board for about 1.5 seconds. A test message appears here and in your chat. It comes from the board itself, not over the air.'));
           }

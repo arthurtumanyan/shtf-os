@@ -10,7 +10,7 @@
 // Heltec WiFi LoRa 32 V3 pins
 static const int PIN_NSS = 8, PIN_SCK = 9, PIN_MOSI = 10, PIN_MISO = 11, PIN_RST = 12, PIN_BUSY = 13, PIN_DIO1 = 14;
 static const int PIN_BUTTON = 0, PIN_LED = 35;
-static const uint16_t CAPS = 1 /*button test*/ | 4 /*duty cycle enforced*/;
+static const uint16_t CAPS = 1 /*button test*/ | 4 /*duty cycle enforced*/ | 8 /*host may switch the rest off (testing)*/;
 
 static SX1262 lora = new Module(PIN_NSS, PIN_DIO1, PIN_RST, PIN_BUSY);
 static volatile bool rxFlag = false;
@@ -69,7 +69,7 @@ void loop() {
   modem.poll(now);
   if (digitalRead(PIN_BUTTON) == LOW) {
     if (!pressedAt) { pressedAt = now ? now : 1; firedThisPress = false; }
-    else if (!firedThisPress && now - pressedAt >= 1500) { firedThisPress = true; modem.buttonTest(); ui.showTest(now); blink(400); }
+    else if (!firedThisPress && now - pressedAt >= 1500) { firedThisPress = true; if (ui.hold(now, modem)) blink(400); }
   } else {
     if (pressedAt && !firedThisPress && now - pressedAt >= 40) ui.next(now);   // short press
     pressedAt = 0;

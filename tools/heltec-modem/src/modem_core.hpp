@@ -9,14 +9,14 @@
 
 namespace shtf {
 
-static const uint8_t PROTO = 1, FW_MAJOR = 0, FW_MINOR = 1, FW_PATCH = 0, BOARD_HELTEC_V3 = 1;
+static const uint8_t PROTO = 1, FW_MAJOR = 0, FW_MINOR = 2, FW_PATCH = 0, BOARD_HELTEC_V3 = 1;
 static const size_t MAX_PAYLOAD = 256, MAX_FRAME = 255;
 enum Cmd : uint8_t { C_HELLO = 1, C_CONFIG = 2, C_TX = 3, C_STATUS = 4, C_RX_ON = 5 };
 enum Rsp : uint8_t { RSP_OK = 0x80, RSP_HELLO_ACK = 0x81, RSP_CONFIG_OK = 0x82, RSP_TX_DONE = 0x83, RSP_TX_REFUSED = 0x84, RSP_STATUS = 0x85, RSP_ERROR = 0x8F, RSP_RX = 0x90, RSP_TEST = 0x91 };
 enum Err : uint8_t { E_UNKNOWN = 1, E_LENGTH = 2, E_RADIO = 3, E_FREQ = 4, E_RANGE = 5, E_SYNC = 6 };
 enum Refused : uint8_t { X_DUTY = 1, X_SIZE = 2, X_NOT_CONFIGURED = 3, X_BUSY = 4 };
 
-struct Config { uint32_t freqKHz; uint8_t bw, sf, cr; int8_t power; uint8_t sync, preamble; uint16_t duty; };
+struct Config { uint32_t freqKHz; uint8_t bw, sf, cr; int8_t power; uint8_t sync, preamble; uint16_t duty; bool noDuty = false; };   // noDuty: the host asked to skip the rest between packets (protocol flag, bit 15 of the duty field)
 
 inline uint16_t crc16(const uint8_t* b, size_t n) {
   uint16_t c = 0xFFFF;
@@ -94,6 +94,7 @@ class Modem {
   }
   uint32_t waitMs() const { int32_t d = (int32_t)(nextTx_ - now_); return (started_ && d > 0) ? (uint32_t)d : 0; }
   bool configured() const { return configured_; }
+  void clearCounters() { txCount_ = rxCount_ = rxBad_ = badIn_ = 0; airTotal_ = 0; haveTx_ = haveRx_ = false; }
   const Config& config() const { return cfg_; }
   uint32_t badIn() const { return badIn_; }
   // Read-only view for the display.
@@ -109,6 +110,7 @@ class Modem {
   float lastSnr() const { return lastSnr_; }
   uint16_t lastRxLen() const { return lastRxLen_; }
   uint32_t lastRxAt() const { return lastRxAt_; }
+  uint32_t lastRestMs() const { return cfg_.noDuty ? 0 : restMs(lastAir_, cfg_.duty); }
   uint32_t lastAirMs() const { return lastAir_; }
   uint16_t lastTxLen() const { return lastTxLen_; }
   uint32_t lastTxAt() const { return lastTxAt_; }
@@ -140,11 +142,12 @@ class Modem {
       case C_CONFIG: {
         if (n != 12) return err(seq, E_LENGTH, type);
         Config c; c.freqKHz = ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3];
-        c.bw = p[4]; c.sf = p[5]; c.cr = p[6]; c.power = (int8_t)p[7]; c.sync = p[8]; c.preamble = p[9]; c.duty = (uint16_t)((p[10] << 8) | p[11]);
+        c.bw = p[4]; c.sf = p[5]; c.cr = p[6]; c.power = (int8_t)p[7]; c.sync = p[8]; c.preamble = p[9]; { uint16_t d = (uint16_t)((p[10] << 8) | p[11]); c.noDuty = (d & 0x8000) != 0; c.duty = d & 0x7FFF; }
         uint8_t e = checkConfig(c); if (e) return err(seq, e, type);
         if (!radio_.configure(c)) { configured_ = false; return err(seq, E_RADIO, type); }
-        cfg_ = c; configured_ = true; rxOn_ = true; radio_.listen();
-        uint8_t a[12]; w32(a, c.freqKHz); a[4] = c.bw; a[5] = c.sf; a[6] = c.cr; a[7] = (uint8_t)c.power; a[8] = c.sync; a[9] = c.preamble; a[10] = c.duty >> 8; a[11] = (uint8_t)c.duty;
+        cfg_ = c; configured_ = true; if (c.noDuty) started_ = false;   // override: any rest still running is dropped
+         rxOn_ = true; radio_.listen();
+        uint8_t a[12]; w32(a, c.freqKHz); a[4] = c.bw; a[5] = c.sf; a[6] = c.cr; a[7] = (uint8_t)c.power; a[8] = c.sync; a[9] = c.preamble; a[10] = (uint8_t)((c.duty >> 8) | (c.noDuty ? 0x80 : 0)); a[11] = (uint8_t)c.duty;
         return send(RSP_CONFIG_OK, seq, a, 12);
       }
       case C_TX: {
@@ -155,8 +158,9 @@ class Modem {
         uint32_t air = airtimeMs(cfg_, n);
         if (!radio_.transmit(p, n)) { radio_.listen(); return err(seq, E_RADIO, type); }
         radio_.listen(); txCount_++; airTotal_ += air; lastAir_ = air; lastTxLen_ = (uint16_t)n; lastTxAt_ = now_; haveTx_ = true;
-        nextTx_ = now_ + air + restMs(air, cfg_.duty); started_ = true;   // the rest is counted from the end of the packet
-        uint8_t a[8]; w32(a, air); w32(a + 4, restMs(air, cfg_.duty)); return send(RSP_TX_DONE, seq, a, 8);
+        uint32_t rest = cfg_.noDuty ? 0 : restMs(air, cfg_.duty);
+        if (rest) { nextTx_ = now_ + air + rest; started_ = true; }   // the rest is counted from the end of the packet
+        uint8_t a[8]; w32(a, air); w32(a + 4, rest); return send(RSP_TX_DONE, seq, a, 8);
       }
       case C_STATUS: {
         uint8_t a[22]; a[0] = configured_; a[1] = rxOn_; w32(a + 2, txCount_); w32(a + 6, rxCount_); w32(a + 10, rxBad_ + badIn_); w32(a + 14, airTotal_); w32(a + 18, waitMs());

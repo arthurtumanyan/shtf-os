@@ -20,7 +20,7 @@ def frames(out):
 def H(t, seq, pl=b''): return 'H ' + m.encode(t, seq, pl).hex()
 std = dict(freqKHz=869525, bw=1, sf=9, cr=5, power=14, sync=0x5A, preamble=8, duty=10)
 # hello
-f = frames(Sim().run([H(1, 5, b'\x01')])); ok(f == [(0x81, 5, bytes([1, 0, 1, 0, 1, 0, 7, 255]))], 'hello ack')
+f = frames(Sim().run([H(1, 5, b'\x01')])); ok(f == [(0x81, 5, bytes([1, 0, 2, 0, 1, 0, 7, 255]))], 'hello ack')
 f = frames(Sim().run([H(1, 5, b'')])); ok(f[0][0] == 0x8F and f[0][2][0] == 2, 'hello wrong length')
 # config, then tx within duty; second tx refused until rest has passed
 fr = bytes(range(117)); air = round(m.airtime_ms(std, 117)); rest = m.rest_ms(air, 10)
@@ -40,6 +40,14 @@ for name, d, code in [('freq', dict(freqKHz=915000), 4), ('sf', dict(sf=6), 5), 
     ok(f[0][0] == 0x8F and f[0][2][0] == code and not any(l.startswith('CFG') for l in out), 'refuse ' + name)
 # duty clamp in the 0.1% sub-band
 c = dict(std, freqKHz=869000, duty=100); out = Sim().run([H(2, 1, m.cfg_bytes(c))]); f = frames(out); ok(f[0][0] == 0x82 and int.from_bytes(f[0][2][10:], 'big') == 1, 'duty clamped to 0.1%')
+# override: the 'no rest' flag is echoed, nothing is refused for duty, no rest is reported
+ov = dict(std, noDuty=True)
+out = Sim().run(['T 1000', H(2, 1, m.cfg_bytes(ov)), 'T 1010', H(3, 2, fr), 'T 1020', H(3, 3, fr), H(4, 4)]); f = frames(out)
+ok([x[0] for x in f] == [0x82, 0x83, 0x83, 0x85], 'override: back-to-back sends ' + str([hex(x[0]) for x in f]))
+ok(f[0][2] == m.cfg_bytes(ov) and f[0][2][10] & 0x80, 'override flag echoed')
+ok(int.from_bytes(f[1][2][4:], 'big') == 0 and int.from_bytes(f[3][2][18:], 'big') == 0, 'override: no rest reported')
+out = Sim().run([H(2, 1, m.cfg_bytes(dict(ov, duty=0)))]); f = frames(out); ok(f[0][0] == 0x8F, 'override still checks the other fields')
+out = Sim().run([H(2, 1, m.cfg_bytes(dict(ov, freqKHz=915000)))]); f = frames(out); ok(f[0][0] == 0x8F and f[0][2][0] == 4, 'override never opens other bands')
 # receive
 out = Sim().run([H(2, 1, m.cfg_bytes(std)), 'R %s -87.5 -3.25' % b'hello radio'.hex(), 'T 5']); f = frames(out)
 rx = [x for x in f if x[0] == 0x90]; ok(len(rx) == 1 and rx[0][2][3:] == b'hello radio' and int.from_bytes(rx[0][2][:2], 'big', signed=True) == -875 and rx[0][2][2] == 0xF3, 'rx event')

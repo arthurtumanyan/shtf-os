@@ -18,7 +18,7 @@ The host picks `seq`; the modem repeats it in its reply. Events from the modem (
 | type | name | payload |
 |---|---|---|
 | 01 | HELLO | protocol version (1) |
-| 02 | CONFIG | freq kHz u32, bandwidth index u8 (0 62.5, 1 125, 2 250, 3 500 kHz), SF u8 (7-12), CR u8 (5-8 for 4/5-4/8), power dBm i8 (2-14), sync word u8, preamble u8 (6-32), duty permille u16 |
+| 02 | CONFIG | freq kHz u32, bandwidth index u8 (0 62.5, 1 125, 2 250, 3 500 kHz), SF u8 (7-12), CR u8 (5-8 for 4/5-4/8), power dBm i8 (2-14), sync word u8, preamble u8 (6-32), duty permille u16 (bit 15 set = rest between packets off, testing only; the board must report capability 8) |
 | 03 | TX | the packet, 1 to 255 bytes |
 | 04 | STATUS | none |
 | 05 | RX_ON | 1 or 0 |
@@ -28,7 +28,7 @@ The host picks `seq`; the modem repeats it in its reply. Events from the modem (
 | type | name | payload |
 |---|---|---|
 | 80 | OK | echo of the command type |
-| 81 | HELLO_ACK | protocol, fw major, minor, patch, board (1 = Heltec WiFi LoRa 32 V3), capabilities u16 (1 button test, 2 display, 4 duty cycle), max packet (255) |
+| 81 | HELLO_ACK | protocol, fw major, minor, patch, board (1 = Heltec WiFi LoRa 32 V3), capabilities u16 (1 button test, 2 display, 4 duty cycle, 8 accepts the "rest off" flag), max packet (255) |
 | 82 | CONFIG_OK | the settings now in use (same 12 bytes as CONFIG; duty may be lower than asked) |
 | 83 | TX_DONE | air time ms u32, rest ms u32 (the radio will refuse to send again for this long) |
 | 84 | TX_REFUSED | reason u8 (1 duty cycle, 2 size, 3 not configured, 4 busy), wait ms u32 |
@@ -41,7 +41,8 @@ The host picks `seq`; the modem repeats it in its reply. Events from the modem (
 
 * Frequency plus half the bandwidth must sit inside one of: 868.0-868.6 MHz (duty 1 %), 868.7-869.2 MHz (0.1 %), 869.4-869.65 MHz (10 %). Anything else is refused. The duty cycle is lowered to the band's limit.
 * Power at most 14 dBm. Sync words 0x12, 0x34 and 0x2B (LoRaWAN, Meshtastic and the default private network) are refused.
+* With the "rest off" flag (CONFIG duty bit 15) no rest is kept and TX_DONE reports a rest of 0. Frequency, power, sync and the rest of the CONFIG checks still apply, and the flag is not stored: a restart or a new CONFIG without it brings the rest back.
 * After each packet the radio rests `air time x (1000 - duty) / duty`. A TX during the rest is refused with the time left. The timer survives the 49-day wrap of the millisecond clock.
-* Default settings: 869.525 MHz, 125 kHz, SF9, CR 4/5, 14 dBm, sync word 0x5A, duty 1 %. A sealed message takes 0.6 to 1.2 s on air at SF9.
+* Default settings: 869.525 MHz, 125 kHz, SF9, CR 4/5, 14 dBm, sync word 0x5A, duty 10 % (the cap of the 869.4-869.65 MHz band). A sealed message takes 0.6 to 1.2 s on air at SF9.
 
 Check the limits against the current Ofcom rules for licence-exempt short range devices before relying on them.
