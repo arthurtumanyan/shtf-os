@@ -623,6 +623,7 @@
     },
   };
 
+  const EXAMPLES = __EXAMPLES__;   // built-in example programs, name -> source text (filled in by build.mjs)
   const HELP = `Statements: PRINT (or ?) LET IF..THEN..ELSE GOTO GOSUB RETURN ON..GOTO/GOSUB FOR..TO..STEP / NEXT WHILE..WEND DO..LOOP [WHILE|UNTIL] EXIT DO|WHILE
  INPUT LINE INPUT DIM READ DATA RESTORE REM (or ') CLS RANDOMIZE SLEEP SWAP DEF FN END
  PRINT USING "##,###.##"; list   (# digits, . decimals, , thousands, + sign, ! first letter, & text)
@@ -705,10 +706,19 @@ Programs run in a sandbox: they can compute, print, draw, make sound, and use on
     async function load(n) {
       try { ed.value = K.unutf8((await V.get(n)).bytes); name = n; win.setTitle(K.base(n)); win.setDirty(false); if (runOnly && !running) run(); } catch (e) { K.ui.toast(e.message, 'bad'); }
     }
+    async function examplesDlg() {
+      const names = Object.keys(EXAMPLES); if (!names.length) return K.ui.toast('No examples in this build', 'warn');
+      const sel = h('select', { class: 'inp' }, names.map(n => h('option', { value: n }, n)));
+      const ok = await K.ui.modal({ title: 'Examples', width: 420, cancelValue: false, content: h('div', null, h('div', { class: 'mut', style: { marginBottom: '8px' } }, 'Programs that come with SHTF OS. Open puts a copy in the editor. Press Run to play it, or Save as to keep it in your vault.'), sel), buttons: [{ label: 'Cancel', value: false }, { label: 'Open', value: true, primary: true }] });
+      if (!ok) return;
+      if (win.dirty && !(await K.ui.confirm('Replace the program in the editor?', { ok: 'Replace', danger: true }))) return;
+      if (running) running.stop();
+      ed.value = EXAMPLES[sel.value]; name = null; win.setTitle(sel.value); win.setDirty(true);
+    }
     const b = (label, icon, fn) => h('button', { class: 'btn', onclick: fn }, K.icon(icon, 15), label);
     const tool = runOnly
       ? h('div', { class: 'toolbar' }, runB, stopB, h('span', { class: 'sep' }), b('Edit', 'text', () => name && K.launch('basic', { name, vault: args.vault })), b('Clear text', 'x', () => io.clear()), b('Help', 'system', () => K.ui.alert(HELP, 'BASIC reference')))
-      : h('div', { class: 'toolbar' }, runB, stopB, h('span', { class: 'sep' }), b('Open', 'open', async () => { const n = await K.pickVaultFile('Open program', ['bas', 'txt'], V); if (n) load(n); }), b('Save', 'save', () => save(false)), b('Save as', 'save', () => save(true)), b('Clear output', 'x', () => io.clear()),
+      : h('div', { class: 'toolbar' }, runB, stopB, h('span', { class: 'sep' }), b('Open', 'open', async () => { const n = await K.pickVaultFile('Open program', ['bas', 'txt'], V); if (n) load(n); }), b('Examples', 'grid', examplesDlg), b('Save', 'save', () => save(false)), b('Save as', 'save', () => save(true)), b('Clear output', 'x', () => io.clear()),
         b('Renumber', 'rotate', () => { const r = renumber(ed.value); if (r === ed.value) return K.ui.toast('Nothing to renumber', 'warn'); ed.value = r; win.setDirty(true); }), h('span', { class: 'sep' }), b('Help', 'system', () => K.ui.alert(HELP, 'BASIC reference')));
     win.body.append(tool, ...(runOnly ? [] : [ed]), out, inp, h('div', { class: 'statusbar' }, h('span', null, runOnly ? 'Esc stops · the program runs in a sandbox' : 'Numbered lines or labels · Ctrl/Cmd+Enter runs · Esc stops')));
     if (!runOnly) {

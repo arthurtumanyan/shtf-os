@@ -39,8 +39,13 @@ for (const u of aprsServers) { let x; try { x = new URL(u); } catch (e) { x = nu
 const aprs = { servers: aprsServers, net: NET };
 const aprsOrigins = aprsServers.map(u => new URL(u).protocol + '//' + new URL(u).host);
 
+// ---- example BASIC programs (embedded in the signed BASIC module) ----
+const examples = {};
+for (const p of cfg.examples || []) { const n = path.basename(p); if (!/^[A-Za-z0-9_.-]+\.bas$/.test(n) || examples[n] !== undefined) { console.error('bad example name: ' + p); process.exit(1); } examples[n] = rd(p); }
+
 // ---- sources ----
 const sub = s => s
+  .replaceAll('__EXAMPLES__', () => JSON.stringify(examples))
   .replaceAll('__VERSION__', cfg.version)
   .replaceAll('__TIME_SOURCES__', JSON.stringify(cfg.timeSources))
   .replaceAll('__WEATHER__', JSON.stringify(weather))

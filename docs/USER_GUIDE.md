@@ -201,7 +201,9 @@ An audio player. **Open** a file or **Refresh** the playlist built from audio fi
 
 ### 6.8 BASIC
 
-A BASIC interpreter and editor. Toolbar: **Open, Save, Save as, Renumber, Clear output, Help, Run, Stop**. Programs save as `.bas`. Click **Help** for the language reference.
+A BASIC interpreter and editor. Toolbar: **Open, Examples, Save, Save as, Renumber, Clear output, Help, Run, Stop**. Programs save as `.bas`. Click **Help** for the language reference.
+
+**Examples** lists the programs built into SHTF OS: `invaders.bas` and `asteroid_blast.bas`. **Open** puts a copy in the editor, **Run** plays it, and **Save as** keeps your own copy in a vault. Both games use the arrow keys or A and D to turn or move, W or the up arrow to thrust (asteroids), Space to fire and Q to quit. The examples are part of the signed bundle.
 
 Programs can be numbered (`10 PRINT "HI"`) or unnumbered with labels (`start:` ... `GOTO start`). Do not mix the two. Label names cannot be BASIC words such as LOOP.
 

@@ -16,6 +16,10 @@
       "kind": "cftrace"
     }
   ],
+  "examples": [
+    "examples/invaders.bas",
+    "examples/asteroid_blast.bas"
+  ],
   "modules": [
     "kernel",
     "recovery",
