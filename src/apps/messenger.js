@@ -11,7 +11,7 @@
 (() => {
   const K = SHTF, { h } = K, M = K.lib.msg, Q = K.lib.qr;
   const DIR = 'Messenger/', IDF = DIR + 'identity.json', CONF = DIR + 'contacts.json', SETF = DIR + 'settings.json', MDIR = DIR + 'm/';
-  const ID_PRE = 'SHTFID1:', MSG_PRE = 'SHTFMSG1:', SIG_PRE = 'SHTFRTC1:', MAXC = 500, STUN_RE = /^stuns?:[A-Za-z0-9.-]+(:\d{1,5})?$/;
+  const ID_PRE = 'SHTFID1:', MSG_PRE = 'SHTFMSG1:', OFFER_PRE = 'SHTFOFFER1:', ANSWER_PRE = 'SHTFANSWER1:', MAXC = 500, STUN_RE = /^stuns?:[A-Za-z0-9.-]+(:\d{1,5})?$/;
   const idCode = b => ID_PRE + M.b64u(b), msgCode = w => MSG_PRE + M.b64u(w);
   const NAME_RE = /^(\d{13})-([oi])-([0-9a-f]{8})-([0-9a-f]{16})\.json$/;
   const rnd = n => crypto.getRandomValues(new Uint8Array(n));
@@ -20,8 +20,8 @@
 
   function scan(text) {
     const out = [];
-    for (const m of String(text).matchAll(/SHTF(ID|MSG|RTC)1:([A-Za-z0-9_-]+)/g)) {
-      try { out.push({ kind: m[1] === 'ID' ? 'id' : m[1] === 'RTC' ? 'rtc' : 'msg', bytes: M.unb64u(m[2]) }); } catch (e) { out.push({ kind: 'bad' }); }
+    for (const m of String(text).matchAll(/SHTF(ID|MSG|OFFER|ANSWER)1:([A-Za-z0-9_-]+)/g)) {
+      try { out.push({ kind: m[1] === 'ID' ? 'id' : m[1] === 'OFFER' ? 'offer' : m[1] === 'ANSWER' ? 'answer' : 'msg', bytes: M.unb64u(m[2]) }); } catch (e) { out.push({ kind: 'bad' }); }
     }
     return out;
   }
@@ -193,7 +193,7 @@
         if (!found.length) { K.ui.toast('No SHTF codes found in that text', 'warn'); return; }
         for (const f of found) {
           if (f.kind === 'bad') report.bad.push('A code could not be read (check that it was copied completely).');
-          else if (f.kind === 'rtc') await signalIn(f.bytes, report);
+          else if (f.kind === 'offer' || f.kind === 'answer') await signalIn(f.bytes, report, f.kind);
           else if (f.kind === 'id') { const m = await addBundle(f.bytes); if (m) (/ added\.$|keys replaced| already in your contacts/.test(m) ? report.good : report.bad).push(m); }
           else await handle(f.bytes, report);
         }
@@ -202,9 +202,9 @@
         else if (report.good.length) K.ui.toast(report.good.join(' '), 'ok');
       }
       async function receiveDialog() {
-        const ta = h('textarea', { class: 'inp mono', rows: 6, spellcheck: false, placeholder: 'Paste codes here (SHTFMSG1:…, SHTFID1:… or SHTFRTC1:…)', style: { fontSize: '11px' } });
+        const ta = h('textarea', { class: 'inp mono', rows: 6, spellcheck: false, placeholder: 'Paste codes here (SHTFMSG1:…, SHTFID1:… or a connection code)', style: { fontSize: '11px' } });
         const files = btn('Open files…', async () => { const fs = await V.pickFiles(); for (const f of fs || []) { if (f.file.size > 2e6) continue; ta.value += (ta.value ? '\n' : '') + K.unutf8(new Uint8Array(await f.file.arrayBuffer())); } });
-        const ok = await K.ui.modal({ title: 'Receive', width: 520, cancelValue: false, content: h('div', null, h('div', { class: 'mut', style: { marginBottom: '8px' } }, 'Paste the codes you were given, or open .shtfmsg and .shtfid files. Several codes at once are fine. Connection codes (SHTFRTC1:…) are accepted here too.'), ta, h('div', { style: { marginTop: '8px' } }, files)),
+        const ok = await K.ui.modal({ title: 'Receive', width: 520, cancelValue: false, content: h('div', null, h('div', { class: 'mut', style: { marginBottom: '8px' } }, 'Paste the codes you were given, or open .shtfmsg and .shtfid files. Several codes at once are fine. Connection codes (SHTFOFFER1:… and SHTFANSWER1:…) are accepted here too.'), ta, h('div', { style: { marginTop: '8px' } }, files)),
           buttons: [{ label: 'Cancel', value: false }, { label: 'Process', value: true, primary: true }] });
         if (ok) await receive(ta.value);
       }
@@ -264,12 +264,14 @@
       }
       async function pack(t, l) {
         const o = { v: 1, t, s: await hintOf(me.x.pk), r: await hintOf(l.c.xPk), sdp: l.pc.localDescription.sdp };
-        return SIG_PRE + M.b64u(await zip(K.utf8(JSON.stringify(o))));
+        return (t === 'offer' ? OFFER_PRE : ANSWER_PRE) + M.b64u(await zip(K.utf8(JSON.stringify(o))));
       }
       async function readSignal(bytes) {
         let o; try { o = JSON.parse(K.unutf8(await unzip(bytes, 20000))); } catch (e) { throw new Error('That connection code is damaged.'); }
         if (!o || o.v !== 1 || (o.t !== 'offer' && o.t !== 'answer') || typeof o.sdp !== 'string' || o.sdp.length > 16000 || typeof o.s !== 'string' || typeof o.r !== 'string') throw new Error('That connection code is not valid.');
-        if (o.r !== await hintOf(me.x.pk)) throw new Error('That connection code is for someone else.');
+        const mine = await hintOf(me.x.pk);
+        if (o.s === mine) throw new Error('That code was made on this computer. Send it to the other person, then paste the code they send back.');
+        if (o.r !== mine) throw new Error('That connection code is for someone else.');
         let c = null; for (const x of contacts) if (await hintOf(x.xPk) === o.s) { c = x; break; }
         if (!c) throw new Error('That connection code is not from anyone in your contacts.');
         return { o, c };
@@ -285,29 +287,51 @@
           h('div', { class: 'row', style: { margin: '8px 0' } }, btn('Copy', async () => { try { await navigator.clipboard.writeText(code); K.ui.toast('Copied', 'ok'); } catch (e) { ta.select(); } }),
             btn('Save file', () => K.download('connect-' + c.name.replace(/[^\w.-]+/g, '_') + '.shtfmsg', code + '\n', 'text/plain'))), extra), buttons });
       }
+      function reportOut(report) { if (report.bad.length) K.ui.alert(report.bad.join('\n'), 'Direct link'); else if (report.good.length) K.ui.toast(report.good.join(' '), 'ok'); }
+      async function connectChoice(c) {
+        const v = await K.ui.modal({ title: 'Direct link with ' + c.name, width: 500, cancelValue: null, content: h('div', null,
+          h('div', { style: { marginBottom: '8px' } }, 'A direct link lets you message live, browser to browser. It takes two codes, one each way, and only one of you starts.'),
+          h('div', { class: 'mut', style: { marginBottom: '4px' } }, '1. The starter makes the OFFER code and sends it to the other person.'),
+          h('div', { class: 'mut', style: { marginBottom: '4px' } }, '2. The other person presses “I was sent a code”, pastes the offer, and sends back the ANSWER code.'),
+          h('div', { class: 'mut' }, '3. The starter pastes the answer. Both windows then show “Direct link, verified”.')),
+          buttons: [{ label: 'Cancel', value: null }, { label: 'I was sent a code', value: 'answer' }, { label: 'I’m starting it', value: 'start', primary: true }] });
+        if (v === 'start') await connectDialog(c); else if (v === 'answer') await answerDialog(c);
+      }
+      async function answerDialog(c) {
+        const ta = h('textarea', { class: 'inp mono', rows: 5, spellcheck: false, placeholder: 'Paste the code ' + c.name + ' sent you here (it starts with SHTFOFFER1:)', style: { fontSize: '11px' } });
+        const ok = await K.ui.modal({ title: 'Answer ' + c.name + '’s connection code', width: 540, cancelValue: false, content: h('div', null, h('div', { class: 'mut', style: { marginBottom: '8px' } }, 'Paste the OFFER code ' + c.name + ' sent you. You will then get an ANSWER code to send back.'), ta), buttons: [{ label: 'Cancel', value: false }, { label: 'Next', value: true, primary: true }] });
+        if (!ok) return;
+        const found = scan(ta.value), report = { good: [], bad: [] }, f = found.find(x => x.kind === 'offer');
+        if (!f) { report.bad.push(found.some(x => x.kind === 'answer') ? 'That is an ANSWER code. Here you need the OFFER code (SHTFOFFER1:…) that ' + c.name + ' sent first. If you started the connection, paste their answer into the window where your own offer code is shown.' : 'No connection code found. It starts with SHTFOFFER1:.'); return reportOut(report); }
+        await signalIn(f.bytes, report, 'offer'); reportOut(report);
+      }
       async function connectDialog(c) {
         K.ui.toast('Preparing a connection code…');
         const l = newLink(c, 'offer'); wireChannel(l, l.pc.createDataChannel('shtf', { ordered: true }));
         let code; try { await l.pc.setLocalDescription(await l.pc.createOffer()); await gathered(l.pc); code = await pack('offer', l); } catch (e) { closeLink(l); K.ui.toast('Could not prepare a connection: ' + e.message, 'bad'); return; }
-        const ans = h('textarea', { class: 'inp mono', rows: 4, spellcheck: false, placeholder: 'Paste ' + c.name + '’s answer code here (SHTFRTC1:…)', style: { fontSize: '11px' } });
+        const ans = h('textarea', { class: 'inp mono', rows: 4, spellcheck: false, placeholder: 'Paste ' + c.name + '’s ANSWER code here (it starts with SHTFANSWER1:)', style: { fontSize: '11px' } });
         const ok = await codeDialog(c, code, 'Connect directly to ' + c.name,
-          'Step 1: give ' + c.name + ' this code any way you like. Step 2: paste the answer code they send back, then press Connect. Connecting directly shows your network address to ' + c.name + '.',
-          h('div', null, h('div', { class: 'mut', style: { margin: '6px 0' } }, 'Step 2'), ans),
+          'Step 1: send ' + c.name + ' this OFFER code, any way you like. They paste it in Messenger (Connect, then “I was sent a code”) and send you back an ANSWER code. Connecting directly shows your network address to ' + c.name + '.',
+          h('div', null, h('div', { style: { margin: '6px 0' } }, 'Step 2: paste ' + c.name + '’s ANSWER code here, then press Connect.'), ans),
           [{ label: 'Cancel', value: false }, { label: 'Connect', value: true, primary: true }]);
         if (!ok) { closeLink(l); return; }
-        try { const f = scan(ans.value).find(x => x.kind === 'rtc'); if (!f) throw new Error('Paste the answer code (it starts with SHTFRTC1:).'); const { o, c: from } = await readSignal(f.bytes); if (from !== c || o.t !== 'answer') throw new Error('That is not the answer from ' + c.name + '.'); await applyAnswer(o, c); }
-        catch (e) { closeLink(l); K.ui.alert(e.message, 'Direct link'); }
+        try {
+          const all = scan(ans.value), f = all.find(x => x.kind === 'answer');
+          if (!f) throw new Error(all.some(x => x.kind === 'offer') ? 'That is an OFFER code, like the one you sent. This box needs the ANSWER code (SHTFANSWER1:…) that ' + c.name + ' sends back.' : 'Paste the ANSWER code ' + c.name + ' sent back. It starts with SHTFANSWER1:.');
+          const { o, c: from } = await readSignal(f.bytes); if (from !== c || o.t !== 'answer') throw new Error('That is not the answer from ' + c.name + '.'); await applyAnswer(o, c);
+        } catch (e) { closeLink(l); K.ui.alert(e.message, 'Direct link'); }
         refresh();
       }
-      async function signalIn(bytes, report) {
+      async function signalIn(bytes, report, kind) {
         let r; try { r = await readSignal(bytes); } catch (e) { return report.bad.push(e.message); }
         const { o, c } = r;
+        if (kind && (kind === 'offer') !== (o.t === 'offer')) return report.bad.push('That connection code is damaged.');
         if (o.t === 'answer') { try { await applyAnswer(o, c); report.good.push('Answer from ' + c.name + ' accepted.'); } catch (e) { report.bad.push(e.message); } return; }
         if (!(await K.ui.confirm(c.name + ' wants to connect directly. This shows your network address to ' + c.name + '. Connect?', { title: 'Direct link', ok: 'Connect' }))) return;
         const l = newLink(c, 'answer'); l.pc.addEventListener('datachannel', e => wireChannel(l, e.channel));
         let code; try { await l.pc.setRemoteDescription({ type: 'offer', sdp: o.sdp }); await l.pc.setLocalDescription(await l.pc.createAnswer()); await gathered(l.pc); code = await pack('answer', l); } catch (e) { closeLink(l); return report.bad.push('Could not answer: ' + e.message); }
         sel = c.id; refresh();
-        const done = await codeDialog(c, code, 'Answer for ' + c.name, 'Give ' + c.name + ' this answer code. The link starts as soon as they paste it into their window.', null, [{ label: 'Cancel the link', value: false }, { label: 'Done', value: true, primary: true }]);
+        const done = await codeDialog(c, code, 'Answer for ' + c.name, 'Last step: send ' + c.name + ' this ANSWER code. They paste it in the window where their OFFER code is shown, and the link starts.', null, [{ label: 'Cancel the link', value: false }, { label: 'Done', value: true, primary: true }]);
         if (!done) closeLink(l);
       }
       async function networkDialog() {
@@ -371,7 +395,7 @@
         const ob = btn('Outbox', async () => { const it = await outbox(c); if (!it.length) K.ui.toast('Nothing waiting for ' + c.name); else handOver(c, it, 'Waiting for ' + c.name); });
         const head = h('div', { class: 'mg-head' }, h('div', null, h('b', null, c.name), h('div', { class: 'mono mg-fp' }, c.fp), !c.verified ? h('div', { class: 'warn', style: { fontSize: '12px' } }, 'Not checked. Compare these digits with ' + c.name + ' before you trust this person.') : null),
           h('span', { class: 'sp' }),
-          lk ? [h('span', { class: live ? 'ok' : 'mut', style: { alignSelf: 'center', fontSize: '12px' } }, live ? '● Direct link, verified' : '… connecting'), btn(live ? 'Disconnect' : 'Cancel', () => closeLink(lk))] : btn('Connect', () => connectDialog(c)),
+          lk ? [h('span', { class: live ? 'ok' : 'mut', style: { alignSelf: 'center', fontSize: '12px' } }, live ? '● Direct link, verified' : '… connecting'), btn(live ? 'Disconnect' : 'Cancel', () => closeLink(lk))] : btn('Connect', () => connectChoice(c)),
           ob, verB, btn('Remove', async () => { if (await K.ui.confirm('Remove “' + c.name + '” from your contacts? Their messages stay in the vault.', { ok: 'Remove', danger: true })) { contacts = contacts.filter(x => x !== c); sel = null; await saveContacts(); drawSide(); drawMain(); } }));
         main.append(head, log, h('div', { class: 'mg-compose' }, ta, h('div', { class: 'row', style: { justifyContent: 'space-between', marginTop: '6px' } }, cnt, sendB)));
         upd();

@@ -25,6 +25,12 @@ async def befriend(pg, code):
     await pg.click('.dlg button:text-is("Next")'); await pg.wait_for_selector('.dlg .mg-fp'); await pg.check('.dlg input[type=checkbox]'); await close_dlg(pg, 'Add contact')
 async def paste_receive(pg, text):
     await pg.click(W + ' button:text-is("Receive")'); await pg.wait_for_selector('.dlg textarea'); await pg.fill('.dlg textarea', text); await pg.click('.dlg button:text-is("Process")')
+async def start_connect(pg):
+    await pg.click(W + ' button:text-is("Connect")'); await pg.wait_for_selector('.dlg button:has-text("starting it")'); await pg.click('.dlg button:has-text("starting it")')
+    await pg.wait_for_selector('.dlg textarea[readonly]', timeout=15000)
+async def answer_via_dialog(pg, code, who):
+    await pg.click(W + ' button:text-is("Connect")'); await pg.wait_for_selector('.dlg button:has-text("was sent a code")'); await pg.click('.dlg button:has-text("was sent a code")')
+    await pg.wait_for_selector('.dlg textarea'); await pg.fill('.dlg textarea', code); await pg.click('.dlg button:text-is("Next")')
 async def text_appears(pg, text, t=20):
     for _ in range(t * 5):
         if await pg.evaluate('document.body.innerText.includes(%r)' % text): return True
@@ -43,23 +49,32 @@ async def main():
         await B.wait_for_selector('.dlg textarea'); await close_dlg(B, 'Not yet')
         chk('before connecting the button says Seal', await B.locator(W + ' .mg-compose button:text-is("Seal")').count() == 1)
         # Bob starts a connection
-        await B.click(W + ' button:text-is("Connect")'); await B.wait_for_selector('.dlg textarea[readonly]', timeout=15000)
-        offer = await B.input_value('.dlg textarea[readonly]'); chk('offer code has the right prefix and is compact', offer.startswith('SHTFRTC1:') and len(offer) < 3000, len(offer))
+        await start_connect(B)
+        offer = await B.input_value('.dlg textarea[readonly]'); chk('offer code has the right prefix and is compact', offer.startswith('SHTFOFFER1:') and len(offer) < 3000, len(offer))
         chk('offer code does not contain the plain SDP', 'v=0' not in offer and 'a=fingerprint' not in offer)
         # Alice answers
         await paste_receive(A, offer); await A.wait_for_selector('.dlg:has-text("wants to connect directly")')
         chk('Alice is warned that connecting shows her network address', 'network address' in await A.inner_text('.dlg'))
         await close_dlg(A, 'Connect'); await A.wait_for_selector('.dlg textarea[readonly]', timeout=15000)
-        answer = await A.input_value('.dlg textarea[readonly]'); chk('answer code has the right prefix', answer.startswith('SHTFRTC1:'))
+        answer = await A.input_value('.dlg textarea[readonly]'); chk('answer code has the right prefix', answer.startswith('SHTFANSWER1:'))
         # garbage and altered codes are refused by Bob's dialog
-        await B.fill('.dlg textarea:not([readonly])', 'SHTFRTC1:' + answer[9:-8] + 'AAAAAAAA'); await B.click('.dlg button:text-is("Connect")')
+        await B.fill('.dlg textarea:not([readonly])', 'SHTFANSWER1:' + answer[12:-8] + 'AAAAAAAA'); await B.click('.dlg button:text-is("Connect")')
         await B.wait_for_selector('.dlg:has-text("damaged"), .dlg:has-text("not valid")', timeout=8000)
         chk('an altered answer code is refused', True); await close_dlg(B, 'OK')
         chk('after a refused answer Bob has no half-open link', await B.locator(W + ' button:text-is("Connect")').count() == 1)
-        # start again properly
         await close_dlg(A, 'Cancel the link')
-        await B.click(W + ' button:text-is("Connect")'); await B.wait_for_selector('.dlg textarea[readonly]', timeout=15000); offer = await B.input_value('.dlg textarea[readonly]')
-        await paste_receive(A, offer); await close_dlg(A, 'Connect'); await A.wait_for_selector('.dlg textarea[readonly]', timeout=15000); answer = await A.input_value('.dlg textarea[readonly]')
+        # the mistakes seen in real use: the wrong kind of code in the wrong box
+        await start_connect(B); await B.fill('.dlg textarea:not([readonly])', offer); await B.click('.dlg button:text-is("Connect")')
+        await B.wait_for_selector('.dlg:has-text("OFFER code")', timeout=8000); chk('pasting an offer where the answer belongs says so', 'ANSWER code' in await B.inner_text('.dlg')); await close_dlg(B, 'OK')
+        await start_connect(B); offer = await B.input_value('.dlg textarea[readonly]'); await close_dlg(B, 'Cancel')
+        await paste_receive(B, offer); await B.wait_for_selector('.dlg:has-text("made on this computer")', timeout=8000)
+        chk('pasting your own offer into your own window says so', True); await close_dlg(B, 'OK'); await close_dlg(B, 'Cancel') if await B.locator('.dlg').count() else None
+        await answer_via_dialog(A, 'SHTFANSWER1:AAAA', 'Bob'); await A.wait_for_selector('.dlg:has-text("ANSWER code")', timeout=8000)
+        chk('an answer code in the offer box says to use the offer', 'OFFER code' in await A.inner_text('.dlg')); await close_dlg(A, 'OK')
+        await answer_via_dialog(A, 'not a code', 'Bob'); await A.wait_for_selector('.dlg:has-text("No connection code found")', timeout=8000); await close_dlg(A, 'OK')
+        # start again properly, and Alice answers through the Connect chooser
+        await start_connect(B); offer = await B.input_value('.dlg textarea[readonly]')
+        await answer_via_dialog(A, offer, 'Bob'); await A.wait_for_selector('.dlg:has-text("wants to connect directly")'); await close_dlg(A, 'Connect'); await A.wait_for_selector('.dlg textarea[readonly]', timeout=15000); answer = await A.input_value('.dlg textarea[readonly]')
         await B.fill('.dlg textarea:not([readonly])', answer); await B.click('.dlg button:text-is("Connect")'); await B.wait_for_selector('.dlg', state='detached')
         await close_dlg(A, 'Done')
         await until(B, W + ' :text("Direct link, verified")'); await until(A, W + ' :text("Direct link, verified")')
@@ -93,7 +108,7 @@ async def main():
         # a swapped fingerprint (simulated interception) is caught by the channel check
         await A.evaluate("""(()=>{const d=Object.getOwnPropertyDescriptor(RTCPeerConnection.prototype,'remoteDescription');
           Object.defineProperty(RTCPeerConnection.prototype,'remoteDescription',{get(){const r=d.get.call(this);return r&&{type:r.type,sdp:r.sdp.replace(/a=fingerprint:sha-256 ([0-9A-F]{2})/i,(m,x)=>'a=fingerprint:sha-256 '+(x==='00'?'01':'00'))}}})})()""")
-        await B.click(W + ' button:text-is("Connect")'); await B.wait_for_selector('.dlg textarea[readonly]', timeout=15000); offer = await B.input_value('.dlg textarea[readonly]')
+        await start_connect(B); offer = await B.input_value('.dlg textarea[readonly]')
         await paste_receive(A, offer); await close_dlg(A, 'Connect'); await A.wait_for_selector('.dlg textarea[readonly]', timeout=15000); answer = await A.input_value('.dlg textarea[readonly]')
         await B.fill('.dlg textarea:not([readonly])', answer); await B.click('.dlg button:text-is("Connect")'); await B.wait_for_selector('.dlg', state='detached')
         async def warned(pg):
