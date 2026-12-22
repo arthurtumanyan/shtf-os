@@ -351,7 +351,7 @@ If you add a code from someone with the same name as an existing contact but dif
 
 **Direct link.** Two people can also message live, browser to browser, with no server. One presses **Connect** on the other's name and gives them the connection code. The other pastes it into **Receive**, confirms, and gives back an answer code. The first pastes that into the Connect window. Both sides then show **Direct link, verified**, queued messages go across by themselves, and the button changes from **Seal** to **Send**. Receipts are automatic. If the check fails, the link closes and says so. Connecting shows each person's network address to the other. **Disconnect** ends it, and sealing falls back to hand-over codes.
 
-**Network.** A direct link works on the same network, and across the internet where the two networks allow it. If it will not connect across the internet, enter a STUN server in **Network** (for example `stun:stun.example.org:3478`). Its operator then sees your public network address when you connect. The default is none.
+**Network.** A direct link works on the same network, and across the internet where the two networks allow it. If it will not connect across the internet, enter a STUN server in **Network** (for example `stun:stun.example.org:3478`). Its operator then sees your public network address when you connect. The default is none. `tools/stun-server.py` is a small STUN server you can run on a Raspberry Pi or any Linux machine; see `tools/stun-server.md`.
 
 This version has no radio transport. Group messages are not in it yet. Messages cannot be read by anyone without the recipient's keys, but anyone who sees a code can tell roughly how long the message is and who it is addressed to.
 

@@ -315,6 +315,7 @@
         const ok = await K.ui.modal({ title: 'Network', width: 520, cancelValue: false, content: h('div', null,
           h('div', { style: { marginBottom: '8px' } }, 'A STUN server helps a direct link get through home routers between different networks, but its operator sees your public network address when you connect.'),
           h('div', { class: 'mut', style: { marginBottom: '8px' } }, 'With none set, direct links work on the same network, and across the internet only where the networks allow it. Hand-over codes always work. Messages are sealed either way.'),
+          h('div', { class: 'mut', style: { marginBottom: '8px', fontSize: '12px' } }, 'Form: stun:name:3478. Run your own with tools/stun-server.py (Python 3) on a Raspberry Pi or any Linux machine, with UDP port 3478 forwarded to it from the router. Everyone in a link can use the same server.'),
           h('label', { class: 'mut', style: { fontSize: '12px' } }, 'STUN server (optional)'), inp, err),
           buttons: [{ label: 'Cancel', value: false }, { label: 'Save', value: true, primary: true, validate: () => { const v = inp.value.trim(); if (v && !STUN_RE.test(v)) { err.textContent = 'Use the form stun:host or stun:host:port.'; return false; } return true; } }] });
         if (!ok) return; settings.stun = inp.value.trim(); await serial(() => put(SETF, { v: 1, stun: settings.stun })); K.ui.toast(settings.stun ? 'STUN server saved' : 'No STUN server will be used', 'ok');

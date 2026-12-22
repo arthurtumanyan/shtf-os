@@ -83,6 +83,7 @@ async def main():
         # Network settings
         await B.click(W + ' button:text-is("Network")'); await B.wait_for_selector('.dlg input')
         chk('no STUN server by default', await B.input_value('.dlg input') == '')
+        chk('the Network window explains the format and how to run a server', 'stun-server.py' in await B.inner_text('.dlg') and 'stun:name:3478' in await B.inner_text('.dlg'))
         await B.fill('.dlg input', 'http://evil.example'); await B.click('.dlg button:text-is("Save")')
         chk('a bad STUN address is refused', 'stun:host' in await B.inner_text('.dlg'))
         await B.fill('.dlg input', 'stun:stun.example.org:3478'); await B.click('.dlg button:text-is("Save")'); await B.wait_for_selector('.dlg', state='detached')
