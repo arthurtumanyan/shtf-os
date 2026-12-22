@@ -7,7 +7,7 @@ and first-party apps (Files, Text/HTML editor, Writer, Mail, Hex, Terminal, Imag
 Locator, Map, Weather, APRS, Messenger, Camera, Archive, Calendar, Contacts, Checklist, Clock,
 Authenticator, System, and Host on the USB image). No third-party code. About 660 KB.
 
-Latest: **v0.12.0** adds the encrypted Messenger with a LoRa radio modem. See [v0.12.0 additions](#v0120-additions).
+Latest: **v0.12.1** updates the Messenger radio (clearer board screens, 10 % duty default, testing override). **v0.12.0** added the encrypted Messenger with a LoRa radio modem. See [v0.12.1 additions](#v0121-additions).
 
 <img src="shtf_screenshot.jpg" alt="SHTF OS desktop" width="100%">
 
@@ -52,6 +52,11 @@ or removal of the newest records.
 - Writer is basic (no tables/images/links). Docx lists are text-prefixed, not Word numbering.
 
 
+
+## v0.12.1 additions
+- **Radio firmware 0.2.0** (`tools/heltec-modem/`): the board screens say what the single PRG button does (short press: next page; hold 1.5 s: the action shown at the bottom), and a Duty cycle page shows the limit and the rest still to run.
+- Radio presets now use 10 % duty, the limit of the 869.4 to 869.65 MHz band: a 0.6 s message is followed by a rest of about 6 s instead of 63 s.
+- **Messenger > Radio:** a testing-only box switches the rest between messages off (needs firmware 0.2.0). The duty-cycle limit is a legal limit, so you are responsible for keeping to it. It is not saved and switches off when you disconnect.
 
 ## v0.12.0 additions
 - **Messenger** app (Communications): end-to-end encrypted 160-character messages between SHTF OS users. Keys, contacts and messages live in the vault. Messages are sealed (X25519, HKDF-SHA256, AES-256-GCM) and can be handed over as a text code, a `.shtfmsg` file or a QR code, sent over a direct browser-to-browser link (WebRTC, set up by swapping an OFFER and an ANSWER code, optional STUN server in **Network**), or sent by radio. Receipts confirm delivery. Details: `docs/USER_GUIDE.md` 6.24 and `test/messenger/README.md`.

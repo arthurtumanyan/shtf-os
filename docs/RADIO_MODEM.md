@@ -7,7 +7,7 @@ Turns a Heltec WiFi LoRa 32 V3 board into a USB LoRa modem for the Messenger app
 * A Heltec WiFi LoRa 32 V3 with its antenna fitted. Never transmit without an antenna.
 * A USB-C data cable (some cables only charge).
 * Chrome or Edge on a computer. Safari and Firefox cannot talk to USB radios.
-* SHTF OS v0.12.0 or later.
+* SHTF OS v0.12.1 or later.
 * For two-way tests, a second board with the same firmware, and the same radio settings on both.
 
 ## 1. Get the firmware
