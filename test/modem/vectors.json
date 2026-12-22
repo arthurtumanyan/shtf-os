@@ -1,0 +1,350 @@
+{
+ "frames": [
+  {
+   "name": "empty",
+   "type": 4,
+   "seq": 0,
+   "payload": "",
+   "wire": "c00400d1cbc0"
+  },
+  {
+   "name": "hello",
+   "type": 1,
+   "seq": 1,
+   "payload": "01",
+   "wire": "c0010101d8bcc0"
+  },
+  {
+   "name": "escapes",
+   "type": 3,
+   "seq": 7,
+   "payload": "c0dbdcdd00ff",
+   "wire": "c00307dbdcdbdddcdd00ff5b26c0"
+  },
+  {
+   "name": "config",
+   "type": 2,
+   "seq": 2,
+   "payload": "000d44950109050e5a08000a",
+   "wire": "c00202000d44950109050e5a08000a4f8cc0"
+  },
+  {
+   "name": "tx117",
+   "type": 3,
+   "seq": 3,
+   "payload": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f7071727374",
+   "wire": "c00303000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f70717273748777c0"
+  },
+  {
+   "name": "max",
+   "type": 144,
+   "seq": 255,
+   "payload": "fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfc",
+   "wire": "c090fffffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfcfbfaf9fffefdfca138c0"
+  }
+ ],
+ "airtime": [
+  {
+   "sf": 7,
+   "len": 117,
+   "ms": 194.816,
+   "rest": 19287
+  },
+  {
+   "sf": 7,
+   "len": 181,
+   "ms": 292.096,
+   "rest": 28918
+  },
+  {
+   "sf": 7,
+   "len": 245,
+   "ms": 384.256,
+   "rest": 38042
+  },
+  {
+   "sf": 9,
+   "len": 117,
+   "ms": 635.904,
+   "rest": 62955
+  },
+  {
+   "sf": 9,
+   "len": 181,
+   "ms": 922.624,
+   "rest": 91340
+  },
+  {
+   "sf": 9,
+   "len": 245,
+   "ms": 1209.344,
+   "rest": 119726
+  },
+  {
+   "sf": 11,
+   "len": 117,
+   "ms": 2461.696,
+   "rest": 243708
+  },
+  {
+   "sf": 11,
+   "len": 181,
+   "ms": 3690.496,
+   "rest": 365360
+  },
+  {
+   "sf": 11,
+   "len": 245,
+   "ms": 4837.376,
+   "rest": 478901
+  },
+  {
+   "sf": 12,
+   "len": 117,
+   "ms": 4595.712,
+   "rest": 454976
+  },
+  {
+   "sf": 12,
+   "len": 181,
+   "ms": 6725.632,
+   "rest": 665838
+  },
+  {
+   "sf": 12,
+   "len": 245,
+   "ms": 8691.712,
+   "rest": 860480
+  }
+ ],
+ "configs": [
+  {
+   "name": "std",
+   "cfg": {
+    "freqKHz": 869525,
+    "bw": 1,
+    "sf": 9,
+    "cr": 5,
+    "power": 14,
+    "sync": 90,
+    "preamble": 8,
+    "duty": 10
+   },
+   "ok": true,
+   "duty": 10
+  },
+  {
+   "name": "lowband",
+   "cfg": {
+    "freqKHz": 868300,
+    "bw": 1,
+    "sf": 9,
+    "cr": 5,
+    "power": 14,
+    "sync": 90,
+    "preamble": 8,
+    "duty": 10
+   },
+   "ok": true,
+   "duty": 10
+  },
+  {
+   "name": "edge-lo",
+   "cfg": {
+    "freqKHz": 868063,
+    "bw": 1,
+    "sf": 9,
+    "cr": 5,
+    "power": 14,
+    "sync": 90,
+    "preamble": 8,
+    "duty": 10
+   },
+   "ok": true,
+   "duty": 10
+  },
+  {
+   "name": "edge-hi",
+   "cfg": {
+    "freqKHz": 868540,
+    "bw": 1,
+    "sf": 9,
+    "cr": 5,
+    "power": 14,
+    "sync": 90,
+    "preamble": 8,
+    "duty": 10
+   },
+   "ok": false,
+   "duty": null
+  },
+  {
+   "name": "mid",
+   "cfg": {
+    "freqKHz": 869000,
+    "bw": 1,
+    "sf": 9,
+    "cr": 5,
+    "power": 14,
+    "sync": 90,
+    "preamble": 8,
+    "duty": 10
+   },
+   "ok": true,
+   "duty": 1
+  },
+  {
+   "name": "gap",
+   "cfg": {
+    "freqKHz": 868650,
+    "bw": 1,
+    "sf": 9,
+    "cr": 5,
+    "power": 14,
+    "sync": 90,
+    "preamble": 8,
+    "duty": 10
+   },
+   "ok": false,
+   "duty": null
+  },
+  {
+   "name": "outside",
+   "cfg": {
+    "freqKHz": 915000,
+    "bw": 1,
+    "sf": 9,
+    "cr": 5,
+    "power": 14,
+    "sync": 90,
+    "preamble": 8,
+    "duty": 10
+   },
+   "ok": false,
+   "duty": null
+  },
+  {
+   "name": "wide",
+   "cfg": {
+    "freqKHz": 869525,
+    "bw": 3,
+    "sf": 9,
+    "cr": 5,
+    "power": 14,
+    "sync": 90,
+    "preamble": 8,
+    "duty": 10
+   },
+   "ok": false,
+   "duty": null
+  },
+  {
+   "name": "sf6",
+   "cfg": {
+    "freqKHz": 869525,
+    "bw": 1,
+    "sf": 6,
+    "cr": 5,
+    "power": 14,
+    "sync": 90,
+    "preamble": 8,
+    "duty": 10
+   },
+   "ok": false,
+   "duty": null
+  },
+  {
+   "name": "pwr",
+   "cfg": {
+    "freqKHz": 869525,
+    "bw": 1,
+    "sf": 9,
+    "cr": 5,
+    "power": 20,
+    "sync": 90,
+    "preamble": 8,
+    "duty": 10
+   },
+   "ok": false,
+   "duty": null
+  },
+  {
+   "name": "sync-lorawan",
+   "cfg": {
+    "freqKHz": 869525,
+    "bw": 1,
+    "sf": 9,
+    "cr": 5,
+    "power": 14,
+    "sync": 52,
+    "preamble": 8,
+    "duty": 10
+   },
+   "ok": false,
+   "duty": null
+  },
+  {
+   "name": "duty0",
+   "cfg": {
+    "freqKHz": 869525,
+    "bw": 1,
+    "sf": 9,
+    "cr": 5,
+    "power": 14,
+    "sync": 90,
+    "preamble": 8,
+    "duty": 0
+   },
+   "ok": false,
+   "duty": null
+  },
+  {
+   "name": "duty-clamp-low",
+   "cfg": {
+    "freqKHz": 868300,
+    "bw": 1,
+    "sf": 9,
+    "cr": 5,
+    "power": 14,
+    "sync": 90,
+    "preamble": 8,
+    "duty": 100
+   },
+   "ok": true,
+   "duty": 10
+  },
+  {
+   "name": "duty-clamp-mid",
+   "cfg": {
+    "freqKHz": 869000,
+    "bw": 1,
+    "sf": 9,
+    "cr": 5,
+    "power": 14,
+    "sync": 90,
+    "preamble": 8,
+    "duty": 100
+   },
+   "ok": true,
+   "duty": 1
+  },
+  {
+   "name": "pre",
+   "cfg": {
+    "freqKHz": 869525,
+    "bw": 1,
+    "sf": 9,
+    "cr": 5,
+    "power": 14,
+    "sync": 90,
+    "preamble": 5,
+    "duty": 10
+   },
+   "ok": false,
+   "duty": null
+  }
+ ],
+ "crc": {
+  "check": 10673
+ }
+}

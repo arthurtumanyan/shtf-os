@@ -3,13 +3,13 @@
 // Messenger: end-to-end encrypted short messages (160 characters) between SHTF OS users.
 // Keys, contacts and messages live in the vault. The message format is in K.lib.msg (src/lib-msg.js, spec in test/messenger/README.md).
 // Two transports: "hand it over yourself" (a text code, a .shtfmsg file or a QR code) and a direct browser-to-browser link (WebRTC data channel)
-// set up by swapping two codes, with no server in between. Radio and other transports plug in later.
+// set up by swapping two codes, with no server in between, and a USB LoRa modem (Web Serial, src/lib-modem.js, firmware in tools/heltec-modem).
 //   Messenger/identity.json      my name and keys
 //   Messenger/contacts.json      people I can message
-//   Messenger/settings.json      optional STUN server for direct links
+//   Messenger/settings.json      optional STUN server for direct links, radio settings
 //   Messenger/m/<contact>/<time>-<o|i>-<counter>-<message id>.json     one file per message
 (() => {
-  const K = SHTF, { h } = K, M = K.lib.msg, Q = K.lib.qr;
+  const K = SHTF, { h } = K, M = K.lib.msg, Q = K.lib.qr, D = K.lib.modem;
   const DIR = 'Messenger/', IDF = DIR + 'identity.json', CONF = DIR + 'contacts.json', SETF = DIR + 'settings.json', MDIR = DIR + 'm/';
   const ID_PRE = 'SHTFID1:', MSG_PRE = 'SHTFMSG1:', OFFER_PRE = 'SHTFOFFER1:', ANSWER_PRE = 'SHTFANSWER1:', MAXC = 500, STUN_RE = /^stuns?:[A-Za-z0-9.-]+(:\d{1,5})?$/;
   const idCode = b => ID_PRE + M.b64u(b), msgCode = w => MSG_PRE + M.b64u(w);
@@ -39,7 +39,7 @@
     open(args = {}) {
       const V = K.vaultFor(args);
       const win = K.openWindow({ title: 'Messenger', icon: 'mail', appId: 'messenger', w: 860, h: 600, minW: 560, minH: 380 });
-      let me = null, contacts = [], sel = null, index = new Map(), busy = Promise.resolve(), settings = { stun: '' };
+      let me = null, contacts = [], sel = null, index = new Map(), busy = Promise.resolve(), settings = { stun: '', radio: { preset: 'standard' } };
       const links = new Map();   // contact id -> direct link
       const side = h('div', { class: 'mg-side' }), main = h('div', { class: 'mg-main' });
       win.body.append(h('div', { class: 'mg-split' }, side, main));
@@ -121,9 +121,16 @@
         const name = nameFor(c.id, rec.ts, 'o', rec.ctr, rec.id), l = links.get(c.id);
         let live = false;
         if (l && l.state === 'live') { try { l.dc.send(wire); rec.state = 'sent'; live = true; } catch (e) { /* falls back to hand-over */ } }
+        let kept = false;
+        if (!live && radio.state === 'ready') {
+          const r = await radioTx(wire);
+          if (r.ok) { rec.state = 'sent'; live = true; K.ui.toast('Sent by radio. Waiting for ' + c.name + '\'s receipt.', 'ok'); }
+          else if (r.why === 'rest') { kept = true; K.ui.toast(restText(r.waitMs) + ' The message is kept in the Outbox.', 'warn'); }
+          else K.ui.toast('Radio: ' + (r.msg || 'not ready') + '. Use a code instead.', 'warn');
+        }
         await serial(() => put(name, rec));
         loadIndex(); drawMain();
-        if (live) return true;
+        if (live || kept) return true;
         handOver(c, [{ label: 'message', wire, onDone: () => setState(c.id, rec.id, 'sent', 'queued') }], 'Message for ' + c.name);
         return true;
       }
@@ -164,7 +171,7 @@
         contacts.push(c); sel = c.id; await saveContacts(); return b.name + ' added.';
       }
 
-      async function handle(bytes, report, link) {
+      async function handle(bytes, report, link, quiet) {
         let wire = bytes;
         if (wire.length < 100 || wire[0] !== M.VERSION) return report.bad.push('A code was not a valid message.');
         if (!M.eq(wire.subarray(1, 5), await M.recipientHint(me.x.pk))) return report.bad.push('A message is for someone else, not for this identity.');
@@ -185,7 +192,7 @@
         const rec = { id, dir: 'i', ctr: r.counter, text: r.text, ts: K.time.now(), acked: false };
         if (link && link.state === 'live') { try { link.dc.send(await sealAck(c, id)); rec.acked = true; } catch (e) { /* receipt stays in the Outbox */ } }
         await serial(() => put(nameFor(c.id, rec.ts, 'i', rec.ctr, id), rec));
-        loadIndex(); if (!link) sel = c.id; report.good.push('New message from ' + c.name + '.');
+        loadIndex(); if (!link && !quiet) sel = c.id; report.good.push('New message from ' + c.name + '.'); return c;
       }
       async function receive(text) {
         if (!ready()) return;
@@ -334,6 +341,139 @@
         const done = await codeDialog(c, code, 'Answer for ' + c.name, 'Last step: send ' + c.name + ' this ANSWER code. They paste it in the window where their OFFER code is shown, and the link starts.', null, [{ label: 'Cancel the link', value: false }, { label: 'Done', value: true, primary: true }]);
         if (!done) closeLink(l);
       }
+      // ---------------------------------------------------------------- radio: a USB LoRa modem (Web Serial), see src/lib-modem.js
+      const radio = { state: 'off', port: null, reader: null, writer: null, parser: null, seq: 0, wait: new Map(), chain: Promise.resolve(), info: null, cfg: null, status: null, heard: 0, other: 0, notes: [], restUntil: 0, onChange: null, rxq: Promise.resolve(), poll: null };
+      const radioChanged = () => { drawSide(); drawMain(); if (radio.onChange) radio.onChange(); };
+      const presetCfg = p => { const c = Object.assign({}, D.PRESETS[p] || D.PRESETS.standard); delete c.label; return c; };
+      const wantedCfg = () => settings.radio.preset === 'custom' && settings.radio.cfg ? settings.radio.cfg : presetCfg(settings.radio.preset);
+      const saveSettings = () => serial(() => put(SETF, { v: 1, stun: settings.stun, radio: settings.radio }));
+      function rcmd(type, payload, ms) {
+        const run = () => new Promise((res, rej) => {
+          if (radio.state === 'off' || !radio.writer) return rej(new Error('The radio is not connected'));
+          const seq = radio.seq = (radio.seq + 1) & 255;
+          const t = setTimeout(() => { radio.wait.delete(seq); rej(new Error('The radio did not answer')); }, ms || 2500);
+          radio.wait.set(seq, { res, rej, t });
+          radio.writer.write(D.encode(type, seq, payload)).catch(e => { clearTimeout(t); radio.wait.delete(seq); rej(e); });
+        });
+        const p = radio.chain.then(run, run); radio.chain = p.catch(() => {}); return p;
+      }
+      function onFrame(f) {
+        if (f.type === D.R.RX) { radio.rxq = radio.rxq.then(() => radioIn(f.payload)).catch(() => {}); return; }
+        if (f.type === D.R.TEST) {
+          try { const t = D.readTest(f.payload); radio.notes.push({ ts: Date.now(), text: t.text }); radio.notes = radio.notes.slice(-5); K.ui.toast('Radio board test: ' + t.text + ' (from the board, not over the air)', 'ok'); } catch (e) { /* ignore */ }
+          radioChanged(); drawMain(); return;
+        }
+        const w = radio.wait.get(f.seq); if (w) { clearTimeout(w.t); radio.wait.delete(f.seq); w.res(f); }
+      }
+      async function readLoop(port) {
+        const rd = radio.reader = port.readable.getReader();
+        try { for (;;) { const { done, value } = await rd.read(); if (done) break; for (const f of radio.parser.push(value)) onFrame(f); } } catch (e) { /* unplugged */ }
+        try { rd.releaseLock(); } catch (e) { /* already released */ }
+        if (radio.port === port) { await radioClose(); K.ui.toast('The radio was disconnected', 'warn'); }
+      }
+      async function radioClose() {
+        const p = radio.port; radio.port = null; radio.state = 'off'; clearInterval(radio.poll); radio.poll = null; radio.cfg = null; radio.info = null; radio.status = null;
+        for (const w of radio.wait.values()) { clearTimeout(w.t); w.rej(new Error('The radio is not connected')); } radio.wait.clear();
+        try { if (radio.reader) await radio.reader.cancel(); } catch (e) { /* closing */ }
+        try { if (radio.writer) radio.writer.releaseLock(); } catch (e) { /* closing */ }
+        radio.reader = radio.writer = null;
+        try { if (p) await p.close(); } catch (e) { /* closing */ }
+        radioChanged(); drawMain();
+      }
+      async function radioConnect() {
+        if (!navigator.serial) { K.ui.toast('This browser cannot use a USB radio. Use Chrome or Edge.', 'bad'); return false; }
+        if (radio.state !== 'off') return true;
+        let port; try { port = await navigator.serial.requestPort(); } catch (e) { return false; }
+        try { await port.open({ baudRate: 115200 }); } catch (e) { K.ui.toast('Could not open the radio: ' + e.message, 'bad'); return false; }
+        try { await port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (e) { /* not all adapters */ }
+        radio.port = port; radio.writer = port.writable.getWriter(); radio.parser = new D.Parser(); radio.state = 'connecting'; radioChanged();
+        readLoop(port);
+        let ack = null;
+        for (let i = 0; i < 8 && !ack && radio.port === port; i++) { try { const f = await rcmd(D.C.HELLO, D.hello(), 900); if (f.type === D.R.HELLO_ACK) ack = D.readHelloAck(f.payload); } catch (e) { /* the board may still be starting */ } }
+        if (radio.port !== port) return false;
+        if (!ack || ack.proto !== D.PROTO) { await radioClose(); K.ui.toast('That device did not answer as an SHTF radio modem. Is the modem firmware on the board?', 'bad'); return false; }
+        radio.info = ack; radio.state = 'ready';
+        radio.poll = setInterval(async () => {   // keeps the board's screen showing "linked" and the counters fresh
+          try { const f = await rcmd(D.C.STATUS, new Uint8Array(0), 4000); if (f.type === D.R.STATUS) { radio.status = D.readStatus(f.payload); if (radio.onChange) radio.onChange(); } } catch (e) { /* the read loop notices an unplugged board */ }
+        }, 5000);
+        const ok = await radioApply(); radioChanged(); return ok;
+      }
+      async function radioApply() {
+        const chk = D.checkConfig(wantedCfg()); if (!chk.ok) { K.ui.toast('Radio settings: ' + chk.error, 'bad'); return false; }
+        try {
+          const f = await rcmd(D.C.CONFIG, D.cfgBytes(chk.cfg), 3000);
+          if (f.type !== D.R.CONFIG_OK) { K.ui.toast('The radio refused those settings (code ' + (f.payload[0] || '?') + ')', 'bad'); radio.cfg = null; return false; }
+          radio.cfg = D.readCfg(f.payload); radioChanged(); return true;
+        } catch (e) { K.ui.toast('Radio: ' + e.message, 'bad'); return false; }
+      }
+      async function radioTx(wire) {
+        if (radio.state !== 'ready' || !radio.cfg) return { ok: false, why: 'off' };
+        let f; try { f = await rcmd(D.C.TX, wire, 25000); } catch (e) { return { ok: false, why: 'fail', msg: e.message }; }
+        if (f.type === D.R.TX_DONE) { const d = D.readTxDone(f.payload); radio.restUntil = Date.now() + d.waitMs; return { ok: true, airtimeMs: d.airtimeMs, waitMs: d.waitMs }; }
+        if (f.type === D.R.TX_REFUSED) { const d = D.readRefused(f.payload); return d.reason === D.REFUSED.DUTY ? { ok: false, why: 'rest', waitMs: d.waitMs } : { ok: false, why: 'fail', msg: 'the radio refused to send (reason ' + d.reason + ')' }; }
+        return { ok: false, why: 'fail', msg: 'the radio reported an error (' + (f.payload[0] || '?') + ')' };
+      }
+      const restText = ms => 'The radio is resting for ' + Math.ceil(ms / 1000) + ' s to stay within its duty-cycle limit.';
+      async function radioIn(payload) {
+        if (!me) return;
+        const rx = D.readRx(payload), wire = rx.frame; radio.heard++;
+        if (wire.length < 100 || wire[0] !== M.VERSION || !M.eq(wire.subarray(1, 5), await M.recipientHint(me.x.pk))) { radio.other++; radioChanged(); return; }
+        const rep = { good: [], bad: [] }, c = await handle(wire, rep, null, true);
+        loadIndex(); drawSide(); drawMain(); radioChanged();
+        if (rep.bad.length) K.ui.toast(rep.bad[0], 'warn'); else if (rep.good.length) K.ui.toast(rep.good[0] + ' (by radio)', 'ok');
+        if (c && radio.state === 'ready') await radioFlush(c);
+      }
+      async function radioFlush(c) {   // receipts and queued messages for this contact go out, one at a time
+        try {
+          for (const it of await outbox(c)) {
+            const r = await radioTx(it.wire);
+            if (!r.ok) { if (r.why === 'rest') K.ui.toast(restText(r.waitMs) + ' The rest stays in the Outbox.', 'warn'); break; }
+            await it.onDone();
+            if (r.waitMs > 0) break;   // one packet per rest period
+          }
+        } catch (e) { /* the rest stays in the Outbox */ }
+        loadIndex(); drawMain();
+      }
+      async function radioDialog() {
+        const body = h('div'), msg = h('div', { class: 'err' });
+        const num = (v, w) => h('input', { class: 'inp mono', value: v, style: { width: w || '90px' } });
+        const draw = () => {
+          K.clear(body);
+          const st = radio.state, info = radio.info;
+          body.append(h('div', { style: { marginBottom: '8px' } }, st === 'ready' ? [h('b', { class: 'ok' }, '● Connected'), ' ' + (D.BOARDS[info.board] || 'radio modem') + ', firmware ' + info.fw] : st === 'connecting' ? '… connecting' : 'No radio connected.'),
+            h('div', { class: 'row', style: { marginBottom: '8px' } }, st === 'off' ? btn('Connect radio', async () => { await radioConnect(); draw(); }, true) : btn('Disconnect', async () => { await radioClose(); draw(); }),
+              st === 'ready' ? btn('Refresh status', async () => { try { const f = await rcmd(D.C.STATUS, new Uint8Array(0), 2000); if (f.type === D.R.STATUS) radio.status = D.readStatus(f.payload); } catch (e) { /* shown below */ } draw(); }) : null),
+            h('div', { class: 'mut', style: { fontSize: '12px', marginBottom: '8px' } }, 'Needs Chrome or Edge, and the SHTF modem firmware on a Heltec WiFi LoRa 32 V3 (see tools/heltec-modem/README.md). The board only moves sealed packets. Keys never leave this computer.'));
+          const w = wantedCfg(), pre = h('select', { class: 'inp', style: { width: 'auto' }, onchange: e => { settings.radio.preset = e.target.value; if (e.target.value === 'custom') settings.radio.cfg = settings.radio.cfg || presetCfg('standard'); draw(); } },
+            [...Object.keys(D.PRESETS).map(k => h('option', { value: k, selected: settings.radio.preset === k }, D.PRESETS[k].label)), h('option', { value: 'custom', selected: settings.radio.preset === 'custom' }, 'Custom (advanced)')]);
+          body.append(h('label', { class: 'mut', style: { fontSize: '12px' } }, 'Radio settings. Both ends must use the same.'), h('div', null, pre));
+          let f = null;
+          if (settings.radio.preset === 'custom') {
+            const fr = num((w.freqKHz / 1000).toFixed(3)), bw = h('select', { class: 'inp', style: { width: 'auto' } }, D.BW_KHZ.map((k, i) => h('option', { value: i, selected: w.bw === i }, k + ' kHz'))),
+              sf = num(w.sf, '50px'), cr = num(w.cr, '50px'), pw = num(w.power, '50px'), sy = num('0x' + w.sync.toString(16), '70px'), pa = num(w.preamble, '50px'), du = num(w.duty / 10, '60px');
+            f = () => ({ freqKHz: Math.round(parseFloat(fr.value) * 1000), bw: +bw.value, sf: parseInt(sf.value, 10), cr: parseInt(cr.value, 10), power: parseInt(pw.value, 10), sync: parseInt(sy.value, 16 * /^0x/i.test(sy.value) || 10), preamble: parseInt(pa.value, 10), duty: Math.round(parseFloat(du.value) * 10) });
+            body.append(h('div', { class: 'row', style: { flexWrap: 'wrap', gap: '6px', marginTop: '6px', alignItems: 'center' } }, 'MHz', fr, bw, 'SF', sf, 'CR 4/', cr, 'dBm', pw, 'sync', sy, 'preamble', pa, 'duty %', du));
+          }
+          const t117 = D.airtimeMs(w, 117), t245 = D.airtimeMs(w, 245);
+          body.append(h('div', { class: 'mut', style: { fontSize: '12px', margin: '6px 0' } }, 'About ' + (t117 / 1000).toFixed(1) + ' to ' + (t245 / 1000).toFixed(1) + ' s on air per message. After each message the radio waits up to ' + Math.round(1000 / w.duty) + ' times the air time before it sends the next (the duty-cycle limit, enforced inside the radio).'),
+            h('div', { class: 'mut', style: { fontSize: '12px', marginBottom: '6px' } }, 'Sealed messages only go on licence-exempt 868 MHz channels. Never put them on amateur-radio frequencies: that is not allowed under the UK licence.'));
+          body.append(btn('Save and apply', async () => {
+            if (f) { const c = f(), r = D.checkConfig(c); if (!r.ok) { msg.textContent = r.error; return; } settings.radio.cfg = c; }
+            msg.textContent = ''; await saveSettings(); if (radio.state === 'ready') await radioApply(); K.ui.toast('Radio settings saved', 'ok'); draw();
+          }, true), msg);
+          if (st === 'ready') {
+            const s = radio.status, ec = radio.cfg;
+            body.append(h('div', { class: 'mut', style: { fontSize: '12px', marginTop: '8px' } }, ec ? 'In use: ' + (ec.freqKHz / 1000).toFixed(3) + ' MHz, SF' + ec.sf + ', ' + D.BW_KHZ[ec.bw] + ' kHz, ' + ec.power + ' dBm, duty ' + ec.duty / 10 + ' %' : 'Not configured yet.'),
+              h('div', { class: 'mut', style: { fontSize: '12px' } }, 'Heard ' + radio.heard + ' packets, ' + radio.other + ' not for you (counted, not stored).' + (s ? ' Board: sent ' + s.txCount + ', received ' + s.rxCount + ', damaged ' + s.rxBad + (s.waitMs ? ', resting ' + Math.ceil(s.waitMs / 1000) + ' s' : '') + '.' : '')),
+              h('div', { class: 'mut', style: { fontSize: '12px', marginTop: '6px' } }, 'Test: hold the PRG button on the board for about 1.5 seconds. A test message appears here and in your chat. It comes from the board itself, not over the air.'));
+          }
+          radio.notes.slice(-3).forEach(n => body.append(h('div', { style: { fontSize: '12px', marginTop: '4px' } }, '▸ ' + new Date(n.ts).toLocaleTimeString() + ' board test: ' + n.text)));
+        };
+        draw(); radio.onChange = draw;
+        await K.ui.modal({ title: 'Radio', width: 560, cancelValue: false, content: body, buttons: [{ label: 'Close', value: true, primary: true }] });
+        radio.onChange = null;
+      }
+
       async function networkDialog() {
         const inp = h('input', { class: 'inp mono', value: settings.stun, placeholder: 'none (recommended)  e.g. stun:stun.example.org:3478', spellcheck: false }), err = h('div', { class: 'err' });
         const ok = await K.ui.modal({ title: 'Network', width: 520, cancelValue: false, content: h('div', null,
@@ -342,7 +482,7 @@
           h('div', { class: 'mut', style: { marginBottom: '8px', fontSize: '12px' } }, 'Form: stun:name:3478. Run your own with tools/stun-server.py (Python 3) on a Raspberry Pi or any Linux machine, with UDP port 3478 forwarded to it from the router. Everyone in a link can use the same server.'),
           h('label', { class: 'mut', style: { fontSize: '12px' } }, 'STUN server (optional)'), inp, err),
           buttons: [{ label: 'Cancel', value: false }, { label: 'Save', value: true, primary: true, validate: () => { const v = inp.value.trim(); if (v && !STUN_RE.test(v)) { err.textContent = 'Use the form stun:host or stun:host:port.'; return false; } return true; } }] });
-        if (!ok) return; settings.stun = inp.value.trim(); await serial(() => put(SETF, { v: 1, stun: settings.stun })); K.ui.toast(settings.stun ? 'STUN server saved' : 'No STUN server will be used', 'ok');
+        if (!ok) return; settings.stun = inp.value.trim(); await saveSettings(); K.ui.toast(settings.stun ? 'STUN server saved' : 'No STUN server will be used', 'ok');
       }
 
       // ---------------------------------------------------------------- my identity
@@ -363,7 +503,7 @@
         K.clear(side);
         if (!me) return;
         side.append(h('div', { class: 'mg-me', onclick: showMine, title: 'Show my identity code' }, h('b', null, me.name), h('small', null, 'My identity code')),
-          h('div', { class: 'row', style: { padding: '6px 8px', flexWrap: 'wrap' } }, btn('Add contact', addDialog, true), btn('Receive', receiveDialog), btn('Network', networkDialog)));
+          h('div', { class: 'row', style: { padding: '6px 8px', flexWrap: 'wrap' } }, btn('Add contact', addDialog, true), btn('Receive', receiveDialog), btn('Network', networkDialog), btn(radio.state === 'ready' ? 'Radio ●' : 'Radio', radioDialog)));
         const list = h('div', { class: 'mg-list' });
         [...contacts].sort((a, b) => a.name.localeCompare(b.name)).forEach(c => {
           const n = (index.get(c.id) || []).length, lk = links.get(c.id);
@@ -387,7 +527,7 @@
         if (!c) { main.append(h('div', { class: 'center' }, h('h3', null, 'Messenger'), h('div', null, 'Choose a contact, or add one to start.'), h('div', { class: 'mut', style: { maxWidth: '380px', fontSize: '12px' } }, 'Messages are sealed so that only the person you write to can read them. In this version you pass the sealed codes on yourself: paste them, save a file or show a QR code.'))); return; }
         const log = h('div', { class: 'mg-log' });
         const ta = h('textarea', { class: 'inp', rows: 2, placeholder: 'Message (up to 160 characters)', spellcheck: true, style: { resize: 'none' } });
-        const lk = links.get(c.id), live = !!lk && lk.state === 'live';
+        const lk = links.get(c.id), live = (!!lk && lk.state === 'live') || radio.state === 'ready';
         const cnt = h('span', { class: 'mut', style: { fontSize: '12px' } }), sendB = btn(live ? 'Send' : 'Seal', async () => { const t = ta.value.trim(); if (t && (await send(c, t))) { ta.value = ''; upd(); } }, true);
         const upd = () => { const t = ta.value.trim(), ch = Array.from(t).length, by = K.utf8(t).length, over = ch > M.MAX_CHARS || by > M.MAX_TEXT_BYTES; cnt.textContent = ch + ' / ' + M.MAX_CHARS + (by > ch ? ' (' + by + ' bytes; limit ' + M.MAX_TEXT_BYTES + ')' : ''); cnt.className = over ? 'bad' : 'mut'; sendB.disabled = !t || over; };
         ta.addEventListener('input', upd); ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!sendB.disabled) sendB.click(); } });
@@ -406,9 +546,10 @@
         recs.forEach(({ e, r }) => {
           const out = e.dir === 'o';
           log.append(h('div', { class: 'mg-b ' + (out ? 'o' : 'i') }, h('div', { style: { whiteSpace: 'pre-wrap', wordBreak: 'break-word' } }, r.text),
-            h('small', null, K.fmtDate(r.ts) + (out ? ' · ' + (states[r.state] || r.state) : ''), out && r.state !== 'delivered' ? [' · ', h('a', { href: '#', onclick: async ev => { ev.preventDefault(); handOver(c, [{ label: 'message', wire: await sealText(c, r), onDone: () => setState(c.id, r.id, 'sent', 'queued') }], 'Message for ' + c.name); } }, 'show code')] : null)));
+            h('small', null, K.fmtDate(r.ts) + (out ? ' · ' + (states[r.state] || r.state) : ''), out && r.state !== 'delivered' ? [' · ', h('a', { href: '#', onclick: async ev => { ev.preventDefault(); handOver(c, [{ label: 'message', wire: await sealText(c, r), onDone: () => setState(c.id, r.id, 'sent', 'queued') }], 'Message for ' + c.name); } }, 'show code'), radio.state === 'ready' ? [' · ', h('a', { href: '#', onclick: async ev => { ev.preventDefault(); const t = await radioTx(await sealText(c, r)); if (t.ok) { await setState(c.id, r.id, 'sent', 'queued'); loadIndex(); drawMain(); K.ui.toast('Sent by radio', 'ok'); } else K.ui.toast(t.why === 'rest' ? restText(t.waitMs) : 'Radio: ' + (t.msg || 'not ready'), 'warn'); } }, 'send by radio')] : null] : null)));
         });
-        if (!recs.length) log.append(h('div', { class: 'mut', style: { padding: '12px', fontSize: '12px' } }, 'No messages yet.'));
+        radio.notes.filter(n => Date.now() - n.ts < 300000).forEach(n => log.append(h('div', { class: 'mut', style: { alignSelf: 'center', fontSize: '12px', padding: '4px 8px' } }, '▸ Radio board test (' + new Date(n.ts).toLocaleTimeString() + '): ' + n.text + ' (from the board, not over the air)')));
+        if (!recs.length && !radio.notes.length) log.append(h('div', { class: 'mut', style: { padding: '12px', fontSize: '12px' } }, 'No messages yet.'));
         log.scrollTop = log.scrollHeight;
       }
       drawMain.n = 0;
@@ -434,13 +575,15 @@
         try {
           me = await loadIdentity();
           if (!me) { setup(); return; }
-          settings = { stun: '' }; if (V.has(SETF)) { try { const j = JSON.parse(K.unutf8((await V.get(SETF)).bytes)); if (typeof j.stun === 'string' && (!j.stun || STUN_RE.test(j.stun))) settings.stun = j.stun; } catch (e) { /* defaults */ } }
+          settings = { stun: '', radio: { preset: 'standard' } };
+          if (V.has(SETF)) { try { const j = JSON.parse(K.unutf8((await V.get(SETF)).bytes)); if (typeof j.stun === 'string' && (!j.stun || STUN_RE.test(j.stun))) settings.stun = j.stun;
+            const r = j.radio; if (r && (r.preset === 'custom' ? r.cfg && D.checkConfig(r.cfg).ok : D.PRESETS[r.preset])) settings.radio = { preset: r.preset, cfg: r.preset === 'custom' ? r.cfg : undefined }; } catch (e) { /* defaults */ } }
           await loadContacts(); loadIndex();
           win.setTitle('Messenger — ' + me.name);
           drawSide(); drawMain();
         } catch (e) { K.ui.toast('Messenger could not read its data: ' + e.message, 'bad'); }
       }
-      win.cleanup(() => { [...links.values()].forEach(l => closeLink(l)); me = null; contacts = []; index = new Map(); });
+      win.cleanup(() => { radioClose(); [...links.values()].forEach(l => closeLink(l)); me = null; contacts = []; index = new Map(); });
       (async () => { if (!(await V.ensure())) { win.close(); return; } await start(); })();
       return win;
     },

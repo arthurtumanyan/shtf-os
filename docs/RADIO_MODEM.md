@@ -1,0 +1,83 @@
+# SHTF radio modem (Heltec WiFi LoRa 32 V3)
+
+Turns a Heltec WiFi LoRa 32 V3 board into a USB LoRa modem for the Messenger app in SHTF OS. Messages are sealed in SHTF OS before they reach the board. The board only sends and receives packets.
+
+## What you need
+
+* A Heltec WiFi LoRa 32 V3 with its antenna fitted. Never transmit without an antenna.
+* A USB-C data cable (some cables only charge).
+* Chrome or Edge on a computer. Safari and Firefox cannot talk to USB radios.
+* SHTF OS v0.12.0 or later.
+* For two-way tests, a second board with the same firmware, and the same radio settings on both.
+
+## 1. Get the firmware
+
+From the SHTF OS release page, download these two files:
+
+* `shtf-modem-heltec-v3-<version>.bin`
+* `shtf-modem-heltec-v3-<version>.bin.sha256`
+
+Check the download. On a Mac or Linux machine:
+
+```
+shasum -a 256 shtf-modem-heltec-v3-<version>.bin
+```
+
+The result must match the text in the `.sha256` file. On Windows: `certutil -hashfile shtf-modem-heltec-v3-<version>.bin SHA256`.
+
+## 2. Flash it
+
+This replaces whatever is on the board (MeshCore, Meshtastic, anything). To go back, use that project's own flasher.
+
+Plug the board in with the USB-C cable.
+
+**Option A, in the browser.** Open Espressif's web flasher at `https://espressif.github.io/esptool-js/` in Chrome or Edge. Set the baud rate to 460800, press Connect and choose the board's serial port (on a Mac: `usbserial`). Add the file with the flash address `0x0`, then press Program. Wait for it to finish, then press the RST button on the board.
+
+**Option B, command line.**
+
+```
+python3 -m pip install --user esptool
+python3 -m esptool --chip esp32s3 --baud 460800 write_flash 0x0 shtf-modem-heltec-v3-<version>.bin
+```
+
+If it cannot connect: hold the PRG button, tap RST, release PRG, then try again. If no serial port appears at all, install the Silicon Labs CP210x driver for your system.
+
+After a successful flash the screen shows the SHTF OS splash, then the Home screen.
+
+## 3. Connect from SHTF OS
+
+1. Open SHTF OS in Chrome or Edge, unlock your vault and open **Messenger** (Communications).
+2. Press **Radio**, then **Connect radio**, and choose the board's port (`usbserial` on a Mac, `COM` on Windows). Two ports may appear for the same board; either works.
+3. The dialog shows **Connected**, the firmware version and the radio settings. The board's Home screen shows "USB: linked to Messenger" a few seconds later.
+4. Send a message to a contact. The LED flashes and the message shows "handed over". When the other end receives it and answers, it shows "delivered ✓".
+
+Both ends need the same radio settings. The standard preset is 869.525 MHz, SF9, 125 kHz, 14 dBm. A message takes about 0.6 to 1.2 seconds on air.
+
+## The board's buttons and screens
+
+* PRG, short press: next screen (Home, Radio settings, Activity, three Help pages, About).
+* PRG, hold for 1.5 seconds: a test message to Messenger, "SHTF radio test OK". It comes from the board over USB and does not use the radio. It proves the USB link.
+* The screen sleeps after a minute and wakes on a press or radio activity.
+
+## Rules the board enforces
+
+* Only licence-exempt channels in 868.0 to 868.6 MHz (1 % duty), 868.7 to 869.2 MHz (0.1 %) and 869.4 to 869.65 MHz (10 %). Anything else is refused.
+* Power at most 14 dBm.
+* A duty-cycle rest after every packet. A message sent during the rest stays in the Outbox with a note saying how long to wait.
+* These limits are for the UK and EU. Other regions are not supported: the firmware will not tune to 915 MHz or other bands.
+
+Sealed messages must never be sent on amateur-radio frequencies. Check the rules for licence-exempt devices where you are.
+
+## Troubleshooting
+
+| Problem | What to try |
+|---|---|
+| No port in the chooser | Another cable. Close other programs that use the port (Arduino IDE, a serial monitor). Install the CP210x driver. |
+| "That device did not answer as an SHTF radio modem" | The firmware is not on the board, or it is still starting. Reflash, press RST, try again. |
+| Connected, but nothing is received | Both boards need the same settings and the same firmware. Check the Radio dialog on both. Boards running MeshCore or Meshtastic use other settings and will not hear this. |
+| "The radio is resting" | The duty-cycle limit. Wait the time shown. |
+| Browser has no Radio button | Radio needs Chrome or Edge. |
+
+## What this is not
+
+It is new and experimental. The sealing has not had an independent security review, there is no forward secrecy, and the radio link is a broadcast: anyone in range sees that a packet was sent and how big it was, though not what is in it.

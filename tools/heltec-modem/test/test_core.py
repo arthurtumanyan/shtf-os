@@ -1,0 +1,58 @@
+# Drives the firmware core (compiled host harness) with the reference protocol implementation.
+import os, subprocess, sys, tempfile, json
+here = os.path.dirname(os.path.abspath(__file__)); root = os.path.abspath(os.path.join(here, '..', '..', '..'))
+sys.path.insert(0, os.path.join(root, 'test', 'modem')); import shtf_modem as m
+exe = os.path.join(tempfile.mkdtemp(), 'sim')
+subprocess.check_call(['g++', '-std=c++11', '-O1', '-Wall', '-Wextra', '-Werror', '-o', exe, os.path.join(here, 'sim.cpp')])
+n = bad = 0
+def ok(c, s):
+    global n, bad; n += 1
+    if not c: bad += 1; print('FAIL', s)
+class Sim:
+    def __init__(s): s.p = subprocess.Popen([exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True); s.seq = 0
+    def run(s, lines):
+        out = s.p.communicate('\n'.join(lines) + '\n')[0].splitlines(); s.p = None; return out
+def frames(out):
+    res = []; buf = b''
+    for l in out:
+        if l.startswith('OUT '): buf += bytes.fromhex(l[4:])
+    f, bad_ = m.decode_stream(buf); assert bad_ == 0, 'modem produced a bad frame'; return f
+def H(t, seq, pl=b''): return 'H ' + m.encode(t, seq, pl).hex()
+std = dict(freqKHz=869525, bw=1, sf=9, cr=5, power=14, sync=0x5A, preamble=8, duty=10)
+# hello
+f = frames(Sim().run([H(1, 5, b'\x01')])); ok(f == [(0x81, 5, bytes([1, 0, 1, 0, 1, 0, 7, 255]))], 'hello ack')
+f = frames(Sim().run([H(1, 5, b'')])); ok(f[0][0] == 0x8F and f[0][2][0] == 2, 'hello wrong length')
+# config, then tx within duty; second tx refused until rest has passed
+fr = bytes(range(117)); air = round(m.airtime_ms(std, 117)); rest = m.rest_ms(air, 10)
+out = Sim().run(['T 1000', H(2, 1, m.cfg_bytes(std)), 'T 1010', H(3, 2, fr), 'T 1020', H(3, 3, fr), 'T %d' % (1010 + air + rest + 5), H(3, 4, fr), H(4, 5)])
+f = frames(out); ok([x[0] for x in f] == [0x82, 0x83, 0x84, 0x83, 0x85], 'sequence ' + str([hex(x[0]) for x in f]))
+ok(f[0][2] == m.cfg_bytes(std), 'config echo')
+ok(int.from_bytes(f[1][2][:4], 'big') in (air, air + 1, air - 1) and int.from_bytes(f[1][2][4:], 'big') == m.rest_ms(int.from_bytes(f[1][2][:4], 'big'), 10), 'tx done numbers')
+ok(f[2][2][0] == 1 and 0 < int.from_bytes(f[2][2][1:], 'big') <= air + rest, 'refused for duty with wait')
+ok(sum(1 for l in out if l.startswith('AIR ')) == 2 and 'AIR ' + fr.hex() in out, 'two packets on air, exact bytes')
+st = f[4][2]; ok(st[0] == 1 and st[1] == 1 and int.from_bytes(st[2:6], 'big') == 2, 'status tx count 2')
+# refusal conditions
+f = frames(Sim().run([H(3, 1, b'abc')])); ok(f[0] == (0x84, 1, bytes([3, 0, 0, 0, 0])), 'tx before config')
+s = Sim(); f = frames(s.run([H(2, 1, m.cfg_bytes(std)), H(3, 2, b''), H(3, 3, bytes(256))])); ok(f[1][2][0] == 2 and f[2][2][0] == 2, 'size refused')
+# illegal configs are refused and never reach the radio
+for name, d, code in [('freq', dict(freqKHz=915000), 4), ('sf', dict(sf=6), 5), ('power', dict(power=20), 5), ('sync', dict(sync=0x34), 6), ('bw', dict(bw=3), 4), ('duty0', dict(duty=0), 5)]:
+    out = Sim().run([H(2, 1, m.cfg_bytes(dict(std, **d)))]); f = frames(out)
+    ok(f[0][0] == 0x8F and f[0][2][0] == code and not any(l.startswith('CFG') for l in out), 'refuse ' + name)
+# duty clamp in the 0.1% sub-band
+c = dict(std, freqKHz=869000, duty=100); out = Sim().run([H(2, 1, m.cfg_bytes(c))]); f = frames(out); ok(f[0][0] == 0x82 and int.from_bytes(f[0][2][10:], 'big') == 1, 'duty clamped to 0.1%')
+# receive
+out = Sim().run([H(2, 1, m.cfg_bytes(std)), 'R %s -87.5 -3.25' % b'hello radio'.hex(), 'T 5']); f = frames(out)
+rx = [x for x in f if x[0] == 0x90]; ok(len(rx) == 1 and rx[0][2][3:] == b'hello radio' and int.from_bytes(rx[0][2][:2], 'big', signed=True) == -875 and rx[0][2][2] == 0xF3, 'rx event')
+out = Sim().run(['R aa -50 1', 'T 5']); ok(frames(out) == [], 'no rx before config')
+out = Sim().run([H(2, 1, m.cfg_bytes(std)), H(5, 2, b'\x00'), 'R aa -50 1', 'T 5']); f = frames(out); ok([x[0] for x in f] == [0x82, 0x80] , 'rx off')
+# button test event: never on air
+out = Sim().run(['B']); f = frames(out); ok(f[0][0] == 0x91 and f[0][2][4:] == b'SHTF radio test OK' and not any(l.startswith('AIR') for l in out), 'button test event')
+# transmitter failure
+out = Sim().run([H(2, 1, m.cfg_bytes(std)), 'F', H(3, 2, b'xyz'), H(3, 3, b'xyz')]); f = frames(out); ok(f[1][0] == 0x8F and f[1][2][0] == 3 and f[2][0] == 0x83, 'tx fault reported, next ok')
+# corrupt / unknown / noise
+w = bytearray(m.encode(1, 1, b'\x01')); w[2] ^= 1
+out = Sim().run(['H ' + bytes(w).hex(), 'H c0c0c0', H(0x77, 9), H(1, 2, b'\x01')]); f = frames(out); ok([x[0] for x in f] == [0x8F, 0x81] and f[0][2] == bytes([1, 0x77]), 'corrupt dropped, unknown cmd errors, recovers')
+# clock wrap: duty wait must still work across 2^32 ms
+out = Sim().run(['T 4294967000', H(2, 1, m.cfg_bytes(std)), H(3, 2, b'xyz'), 'T 4294967100', H(3, 3, b'xyz'), 'T 70000', H(3, 4, b'xyz')]); f = frames(out)
+ok([x[0] for x in f] == [0x82, 0x83, 0x84, 0x83], 'clock wrap ' + str([hex(x[0]) for x in f]))
+print(('%d FAILED of %d' % (bad, n)) if bad else '%d checks passed' % n); sys.exit(1 if bad else 0)

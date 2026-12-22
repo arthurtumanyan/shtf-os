@@ -124,4 +124,5 @@ async def main():
         await b.close()
     print('\n%d passed, %d failed' % (len(OK), len(BAD)))
     sys.exit(1 if BAD else 0)
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())

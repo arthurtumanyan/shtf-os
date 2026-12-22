@@ -1,0 +1,25 @@
+import { createRequire } from 'node:module'; import fs from 'node:fs';
+const require = createRequire(import.meta.url); const L = require('../../src/lib-modem.js');
+const v = JSON.parse(fs.readFileSync('vectors.json', 'utf8')); let n = 0, bad = 0;
+const ok = (c, m) => { n++; if (!c) { bad++; console.log('FAIL', m); } };
+ok(L.crc16(new TextEncoder().encode('123456789')) === v.crc.check, 'crc check value');
+for (const f of v.frames) {
+  const w = L.encode(f.type, f.seq, L.unhex(f.payload)); ok(L.hex(w) === f.wire, 'encode ' + f.name);
+  const p = new L.Parser(), o = p.push(w); ok(o.length === 1 && o[0].type === f.type && o[0].seq === f.seq && L.hex(o[0].payload) === f.payload, 'parse ' + f.name);
+  const p2 = new L.Parser(); let got = []; for (const b of w) got.push(...p2.push([b])); ok(got.length === 1, 'byte-by-byte ' + f.name);
+}
+// corruption: every single-byte flip must be dropped, never accepted as a different frame
+const w = L.unhex(v.frames[3].wire); let accepted = 0;
+for (let i = 1; i < w.length - 1; i++) { const c = Uint8Array.from(w); c[i] ^= 0x40; const p = new L.Parser(); const o = p.push(c); if (o.length) accepted++; }
+ok(accepted === 0, 'bit flips rejected');
+{ const p = new L.Parser(); const o = p.push(Uint8Array.from([1, 2, 3, ...w, 0xC0, 0xC0, ...w])); ok(o.length === 2 && p.bad === 1, 'garbage then two frames, bad counted'); }
+{ const p = new L.Parser(); const o = p.push(new Uint8Array(2000).fill(7)); p.push([0xC0]); ok(o.length === 0 && p.push(w).length === 1, 'overlong junk then recovery'); }
+for (const a of v.airtime) { const c = Object.assign({}, L.PRESETS.standard, { sf: a.sf }); const t = L.airtimeMs(c, a.len); ok(Math.abs(t - a.ms) < 0.01, 'airtime sf' + a.sf + ' ' + a.len + ' ' + t); ok(L.restMs(t, 10) === a.rest, 'rest'); }
+ok(Math.abs(L.airtimeMs(Object.assign({}, L.PRESETS.standard, { sf: 7 }), 117) - 190) < 10, 'design-note SF7 0.19 s');
+ok(Math.abs(L.airtimeMs(Object.assign({}, L.PRESETS.standard, { sf: 12 }), 245) - 8700) < 100, 'design-note SF12 8.7 s');
+for (const c of v.configs) { const r = L.checkConfig(c.cfg); ok(r.ok === c.ok, 'config ' + c.name); if (c.ok) ok(r.cfg.duty === c.duty, 'duty ' + c.name); }
+for (const k in L.PRESETS) { const { label, ...c } = L.PRESETS[k]; ok(L.checkConfig(c).ok, 'preset ' + k); }
+const ack = L.readHelloAck(Uint8Array.of(1, 0, 1, 0, 1, 0, 7, 255)); ok(ack.board === 1 && ack.fw === '0.1.0' && ack.caps === 7 && ack.maxFrame === 255, 'hello ack');
+const cb = L.cfgBytes(v.configs[0].cfg); ok(JSON.stringify(L.readCfg(cb)) === JSON.stringify(v.configs[0].cfg), 'cfg roundtrip');
+const rx = L.readRx(Uint8Array.of(0xFF, 0x6A, 0xF4, 9, 8)); ok(rx.rssi === -15 && rx.snr === -3 && rx.frame.length === 2, 'rx parse');
+console.log(bad ? bad + ' FAILED of ' + n : n + ' checks passed'); process.exit(bad ? 1 : 0);
