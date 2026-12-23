@@ -230,6 +230,14 @@ Programs can be numbered (`10 PRINT "HI"`) or unnumbered with labels (`start:` .
 
 Converts between Maidenhead grid locators, GPS coordinates and grid references. It can use the device's GPS if the browser allows it. Its last result is also available to the Weather app.
 
+For a position it shows latitude/longitude, Maidenhead locators, the UK OS grid, and:
+
+- **UTM** and **MGRS** (WGS84), the grids used by rescue services, military maps and many GPS receivers. They cover 80°S to 84°N.
+- **SK-42**: the position on the Pulkovo 1942 datum and its 6° Gauss-Krüger grid (X, and Y with the zone number in front), as printed on Soviet and Russian topographic maps. The datum shift is the EPSG transformation for Armenia, Azerbaijan, Georgia, Belarus and Kazakhstan, with a stated accuracy of 4.5 m, which is finer than the drawing accuracy of a 1:50 000 sheet.
+- **Map sheet**: the Soviet sheet names at 1:100 000, 1:50 000 and 1:200 000 (for example K-38-138, K-38-138-А, K-38-XXXIII for Yerevan), so you can find the right paper sheet. Covered from 0° to 60°N.
+
+Type into **Grid reference** to set the position from an MGRS reference (`38T MK 58590 47971`), a UTM reference (`38T 458590 4447971`) or SK-42 grid coordinates read off a Soviet map (`X 4449842 Y 8458679`). **Distance to…** accepts the same references. A typed MGRS reference is placed at the centre of its square.
+
 ### 6.10 Weather
 
 Shows current conditions, the next 24 hours and a 7-day forecast. **This app needs the internet.** Weather, APRS and Clock sync are the only features that talk to external servers.
@@ -322,7 +330,7 @@ An empty chart that you fill in yourself, in the spirit of an old handheld GPS. 
 - **Measure**: click points to see the total distance and the last leg's bearing. **Save as route** keeps it.
 - **Locate me** shows your position from the browser (the browser asks permission; accuracy is shown as a circle). **Record** lays breadcrumbs as a track, one point at least every 10 metres (change in More…), ignoring fixes worse than 150 m. Recording and locating work only while the Map window is open; a background tab may be slowed by the browser. Tracks are saved every couple of minutes and when you stop.
 - **Image…** places your own map image: a scan, a screenshot, a camera photo. Choose the file, then either type the top-left and bottom-right corner positions, press **Fill from the current view**, or click two known points on the picture (A and B), type their positions and press **Fill corners**. In the calibration preview, scroll or pinch to zoom, drag to pan, **Fit** shows the whole picture, and **Set A** / **Set B** choose which point the next click sets, so you can zoom right in for an accurate click. The picture is placed north-up. Hide, re-position or remove images from the **Images** list.
-- **Go to…** centres the map on a position. **More…** has the distance / bearing / projection tool (distance and both bearings between two positions, or a new position from a start, a bearing and a distance), setting your position by hand, units, coordinate format (decimal, degrees-minutes, Maidenhead locator), labels, grid, and breadcrumb spacing.
+- **Go to…** centres the map on a position (any form, including MGRS, UTM and SK-42 grid references). **More…** has the distance / bearing / projection tool (distance and both bearings between two positions, or a new position from a start, a bearing and a distance), setting your position by hand, units, coordinate format (decimal, degrees-minutes, Maidenhead locator, MGRS), labels, grid, and breadcrumb spacing.
 - **Import…** reads GPX (waypoints, routes and tracks), or CSV (with or without a header; latitude and longitude columns, optional name, note and time). CSV positions can be imported as waypoints, one route, or one track; the Locator's `Logs/positions.csv` imports as a track. **Export…** writes GPX or a waypoint CSV, to a download or into the vault. Double-clicking a `.gpx` file in Vault imports it into the Map.
 
 Distances are great-circle on a spherical Earth (about 0.5% accurate). The map is flat and local: use it for an area up to a few hundred kilometres across. Bearings are true, not magnetic.
