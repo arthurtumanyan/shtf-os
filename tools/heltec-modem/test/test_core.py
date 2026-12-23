@@ -20,7 +20,7 @@ def frames(out):
 def H(t, seq, pl=b''): return 'H ' + m.encode(t, seq, pl).hex()
 std = dict(freqKHz=869525, bw=1, sf=9, cr=5, power=14, sync=0x5A, preamble=8, duty=10)
 # hello
-f = frames(Sim().run([H(1, 5, b'\x01')])); ok(f == [(0x81, 5, bytes([1, 0, 2, 0, 1, 0, 7, 255]))], 'hello ack')
+f = frames(Sim().run([H(1, 5, b'\x01')])); ok(f == [(0x81, 5, bytes([1, 0, 3, 0, 1, 0, 7, 255]))], 'hello ack')
 f = frames(Sim().run([H(1, 5, b'')])); ok(f[0][0] == 0x8F and f[0][2][0] == 2, 'hello wrong length')
 # config, then tx within duty; second tx refused until rest has passed
 fr = bytes(range(117)); air = round(m.airtime_ms(std, 117)); rest = m.rest_ms(air, 10)
@@ -63,4 +63,33 @@ out = Sim().run(['H ' + bytes(w).hex(), 'H c0c0c0', H(0x77, 9), H(1, 2, b'\x01')
 # clock wrap: duty wait must still work across 2^32 ms
 out = Sim().run(['T 4294967000', H(2, 1, m.cfg_bytes(std)), H(3, 2, b'xyz'), 'T 4294967100', H(3, 3, b'xyz'), 'T 70000', H(3, 4, b'xyz')]); f = frames(out)
 ok([x[0] for x in f] == [0x82, 0x83, 0x84, 0x83], 'clock wrap ' + str([hex(x[0]) for x in f]))
+# ---- relay (no host): repeat each packet once, after a delay, within the duty cycle
+std100 = dict(std, duty=100)                               # the standard preset the relay uses
+def airs(out): return [l[4:] for l in out if l.startswith('AIR ')]
+def relay_stats(out): return [tuple(map(int, l.split()[1:])) for l in out if l.startswith('RELAY ')][-1]
+pk = b'sealed packet one'.hex(); pk2 = b'sealed packet two'.hex()
+out = Sim().run(['L 1', 'C', 'T 1000', 'R %s -90 5' % pk, 'T 1001', 'T 1299', 'S', 'T 3001', 'S', 'T 9000', 'S'])
+ok('LOCAL 1' in out and 'CFG 869525 1 9 5 14 90 8' in out, 'relay: radio set up locally with the standard preset')
+st = [tuple(map(int, l.split()[1:])) for l in out if l.startswith('RELAY ')]
+ok(st[0] == (0, 0, 0) and st[1] == (1, 0, 1) and st[2] == (1, 0, 1) and airs(out) == [pk], 'relay: nothing before the delay, then sent once, byte for byte ' + str(st))
+out = Sim().run(['L 1', 'C', 'R %s -90 5' % pk, 'T 1000', 'R %s -80 5' % pk, 'T 1100', 'T 5000', 'S'])
+ok(airs(out) == [] and relay_stats(out)[1] == 1, 'relay: heard again from another relay while waiting, so not sent')
+out = Sim().run(['L 1', 'C', 'R %s -90 5' % pk, 'T 1000', 'T 3000', 'R %s -90 5' % pk, 'T 60000', 'T 63000', 'R %s -90 5' % pk, 'T 200000', 'T 203000', 'S'])
+ok(airs(out) == [pk, pk], 'relay: the same packet within 2 minutes is not repeated; later it is (an Outbox resend)')
+air = round(m.airtime_ms(std100, 17)); rest = m.rest_ms(air, 100)
+out = Sim().run(['L 1', 'C', 'R %s -90 5' % pk, 'R %s -90 5' % pk2, 'T 1000', 'T 3000', 'S', 'T %d' % (3000 + air + rest - 50), 'S', 'T %d' % (3000 + air + rest + 50), 'S'])
+st = [tuple(map(int, l.split()[1:])) for l in out if l.startswith('RELAY ')]
+ok([x[0] for x in st] == [1, 1, 2] and sorted(airs(out)) == sorted([pk, pk2]), 'relay: second packet waits for the duty-cycle rest (%d ms air, %d ms rest) %s' % (air, rest, st))
+out = Sim().run(['L 1', 'C'] + ['R %s -90 5' % (b'p%02d' % i).hex() for i in range(10)] + ['T %d' % t for t in range(1000, 100000, 500)] + ['S'])
+ok(len(airs(out)) == 8 and relay_stats(out)[:2] == (8, 2) and (b'p00').hex() not in airs(out) and (b'p01').hex() not in airs(out) and (b'p09').hex() in airs(out), 'relay: queue of 8, the two heard first are dropped ' + str(relay_stats(out)))
+out = Sim().run(['L 1', 'T 1000', H(1, 1, b'\x01'), H(2, 2, m.cfg_bytes(std)), 'R %s -90 5' % pk, 'T 1001', 'T 3000', 'T 9000'])
+f = frames(out); ok(airs(out) == [] and any(x[0] == 0x90 for x in f), 'relay: with the Messenger linked the board is a plain modem (no repeat, packet to the host)')
+out = Sim().run(['L 1', 'T 1000', H(2, 1, m.cfg_bytes(std)), 'R %s -90 5' % pk, 'T 13500', 'T 16500', 'S'])
+ok(airs(out) == [pk], 'relay: starts once the host has been silent for 12 s, on the settings the host chose')
+out = Sim().run(['L 1', 'T 1000', H(2, 1, m.cfg_bytes(dict(std100, noDuty=True))), 'R %s -90 5' % pk, 'R %s -90 5' % pk2, 'T 13500', 'T 16000', 'T 16500', 'S'])
+ok(len(airs(out)) == 1, "relay: keeps the duty-cycle rest even when the host had switched it off for testing")
+out = Sim().run(['C', 'R %s -90 5' % pk, 'T 1000', 'T 5000'])
+ok(airs(out) == [], 'relay off: nothing is repeated')
+out = Sim().run(['L 1', 'C', 'R %s -90 5' % pk, 'T 1000', 'L 0', 'L 1', 'T 5000'])
+ok(airs(out) == [], 'relay: switching it off drops what was waiting')
 print(('%d FAILED of %d' % (bad, n)) if bad else '%d checks passed' % n); sys.exit(1 if bad else 0)

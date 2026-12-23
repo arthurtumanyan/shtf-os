@@ -1,6 +1,8 @@
 // Host harness: runs modem_core.hpp against a fake radio. Line protocol on stdin/stdout, for test_core.py.
 //   T <ms>  set clock and poll      H <hex>  bytes from the host      R <hex> <rssi> <snr>  a packet arrives
 //   B       button long-press       F        next transmit fails
+//   L <0|1> relay off/on            C        set the radio up locally with the standard preset (as a relay does at power-up)
+//   S       print "RELAY <relayed> <skipped> <tx count>"
 // Output: "OUT <hex>" (bytes to host), "AIR <hex>" (packet sent over the radio), "CFG <freq> <bw> <sf> <cr> <pw> <sync> <pre>"
 #include "../src/modem_core.hpp"
 #include <cstdio>
@@ -28,6 +30,9 @@ int main() {
     else if (c == 'R') { sscanf(line + 1, "%2047s %f %f", h, &a, &b); r.q.push_back({ unhex(h), a, b }); }
     else if (c == 'B') m.buttonTest();
     else if (c == 'F') r.fail = true;
+    else if (c == 'L') m.setRelay(line[2] == '1');
+    else if (c == 'C') printf("LOCAL %d\n", m.configureLocal(standardConfig()) ? 1 : 0);
+    else if (c == 'S') printf("RELAY %u %u %u\n", m.relayed(), m.relaySkipped(), m.txCount());
     fflush(stdout);
   }
 }
