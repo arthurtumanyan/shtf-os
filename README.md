@@ -33,6 +33,7 @@ Edit `config.json` for the module list and time sources (these also feed the CSP
     python3 test/t3_ui.py     # end-to-end UI incl. drag-drop, save/reopen
     python3 test/t4_tamper.py # modified bundles must refuse to boot
     python3 test/t24_radio.py # Messenger radio (simulated modems)
+    python3 test/t28_aprs_rx.py # APRS receive: Mic-E, KISS, demodulator under noise, Dire Wolf recording, fake microphone
     node test/modem/test_js.mjs && python3 test/modem/test_py.py   # modem protocol
 
 ## Vault format (SHTFVLT1)
@@ -121,7 +122,7 @@ or removal of the newest records.
 
 
 ## v0.6 additions
-- **APRS** app (needs internet, user-initiated): send messages to other callsigns and compact (compressed) position beacons, poll for messages addressed to your callsign, and decode pasted packets. Connects to an APRS-IS server over WebSocket (default `wss://ametx.com:8888`); the APRS-IS passcode is calculated from your callsign. Every send shows the exact packet and needs confirmation; sending needs a licensed callsign that is yours. Auto-poll is off by default. Only servers in the signed Content-Security-Policy work; add one with `--aprs-server=wss://HOST:PORT` (the `--net` build allows any ws/wss host). APRS packets are public.
+- **APRS** app (user-initiated): receive APRS off the air with no internet, from a radio's audio output, a KISS TNC on a serial port or a recording (Mic-E positions included). Through APRS-IS, which needs the internet: send messages to other callsigns and compact (compressed) position beacons, poll for messages addressed to your callsign, and decode pasted packets. Connects to an APRS-IS server over WebSocket (default `wss://ametx.com:8888`); the APRS-IS passcode is calculated from your callsign. Every send shows the exact packet and needs confirmation; sending needs a licensed callsign that is yours. Auto-poll is off by default. Only servers in the signed Content-Security-Policy work; add one with `--aprs-server=wss://HOST:PORT` (the `--net` build allows any ws/wss host). APRS packets are public.
 - Fix: stray "null" in the Vault status bar.
 
 
