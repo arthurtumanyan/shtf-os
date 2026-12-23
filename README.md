@@ -33,6 +33,7 @@ Edit `config.json` for the module list and time sources (these also feed the CSP
     python3 test/t3_ui.py     # end-to-end UI incl. drag-drop, save/reopen
     python3 test/t4_tamper.py # modified bundles must refuse to boot
     python3 test/t24_radio.py # Messenger radio (simulated modems)
+    python3 test/t29_parity.py # vault repair data: lost and changed sectors, Python tool, older builds
     node test/modem/test_js.mjs && python3 test/modem/test_py.py   # modem protocol
 
 ## Vault format (SHTFVLT1)
@@ -40,6 +41,9 @@ header JSON (PBKDF2-SHA256 600k, salt, check) then append-only records, each AES
 AAD = seq|prev-hash; prev = SHA-256 of the previous record. Edits/deletes are new records (full history).
 Write the "head" fingerprint down occasionally: it is the only way to notice rollback to an older copy,
 or removal of the newest records.
+Saves made while unlocked end with a repair record: Reed-Solomon parity (GF(2^8), Cauchy matrix) and a CRC-32 of
+every 512-byte sector of the file before it, about 10 % extra. Lost or changed sectors are rebuilt on open. The record
+is shaped like an ordinary one (a deleted file to older builds); layout in `src/vault.js`.
 
 ## Known limits (MVP)
 - A compromised host (keylogger, malicious extension, firmware) defeats any browser app.

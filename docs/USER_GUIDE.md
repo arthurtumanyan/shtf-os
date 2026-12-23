@@ -114,6 +114,11 @@ The status bar shows the file name, number of files, whether there are unsaved c
 - **Auto-lock** locks all vaults after inactivity. Choose Never, 5, 15 or 60 minutes in Quick settings. The default is 15 minutes. Mouse clicks and key presses reset the timer.
 - **Lock when the tab is hidden** (Quick settings, off by default) locks all vaults if the tab stays hidden for 30 seconds.
 - These settings are stored inside the vault itself (`System/settings.json`).
+- **Repair data:** every save made while the vault is unlocked adds about 10 % to the file: error-correcting data (Reed-Solomon) for every 512-byte sector, the size of a disk sector. When a vault is opened, sectors that were lost or changed are rebuilt before anything is read. Sectors are dealt into groups of at most 200, and each group can lose up to one twelfth of its sectors (at least 2). Neighbouring sectors go to different groups, so one run of bad sectors about one twelfth of the file long is also repairable (for example 119 sectors in a row on a 700 KB vault). After a repair the app says how many sectors were rebuilt, and **Save** writes a new file instead of overwriting the damaged one: save it to good media.
+  - A disk with bad sectors often cannot be copied normally: the copy stops with a read error. Copy the vault with a tool that fills unreadable sectors with zeros and carries on, such as GNU `ddrescue` (`ddrescue -d -r3 /dev/fd0 vault.img`, or the file itself on a mounted disk), then open the copy.
+  - The repair data is computed from the encrypted bytes only, so it reveals nothing the file does not already show, and a rebuilt file still passes every hash-chain and decryption check before it opens.
+  - A vault saved while locked has no repair data until the next save while unlocked. Older builds of SHTF OS open a vault with repair data normally (they see it as a deleted file `.shtf-repair-data`), but their **Verify** reports it as one record that fails authentication; that report is harmless.
+  - Without a browser, `tools/shtfvault-check.py VAULT --repair OUT` rebuilds the sectors too (see `tools/shtfvault-check.md`).
 
 ### 5.6 Recovery keys
 
@@ -403,6 +408,7 @@ Settings are saved in the **home vault**: the first vault you unlock, or the one
 |---|---|
 | Boot screen says verification failed | The file was changed or damaged. Download it again and re-check the hash. |
 | "Wrong passphrase" | Check caps lock and keyboard layout. Try a recovery key. |
+| Copying a vault from an old disk fails with a read error | Copy it with GNU `ddrescue`, which fills unreadable sectors with zeros, then open the copy: the repair data rebuilds them (5.5). |
 | Cannot save directly to a file | Your browser does not support file access. Use Chrome or Edge, or use the downloaded copy. Safari and Firefox download a new copy on each save, named with the date and time. In Safari, Settings > General > File download location > "Ask for each download" lets you choose where it goes. |
 | Camera or location does not start | The browser needs permission. Check the lock/camera icon in the address bar. Safari needs https. Another program may be using the camera. |
 | Cannot drag files out | Only some browsers support it. Use **Download**. |
