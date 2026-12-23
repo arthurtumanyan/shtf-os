@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SHTF OS modem flasher</title>
+<meta name="description" content="Flash the SHTF OS modem firmware to a Heltec WiFi LoRa 32 V3 from your browser.">
+<style>
+:root{--bg:#070d1a;--card:rgba(18,30,52,.62);--line:rgba(120,170,255,.16);--txt:#e6edf8;--mut:#9fb0c9;--cy2:#7fdcff;--or:#ffa63a;--or2:#ff7a1a;--ok:#4fe3a0;--bad:#ff6b6b;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;--sans:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.6 var(--sans)}
+main{max-width:760px;margin:0 auto;padding:36px 20px 60px}
+h1{font-size:30px;margin:0 0 6px}
+h2{font-size:18px;margin:28px 0 10px}
+a{color:var(--cy2);text-underline-offset:3px}
+.sub{color:var(--mut);margin:0 0 22px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px;margin:14px 0}
+code,.mono{font-family:var(--mono);font-size:13px}
+.hash{font-family:var(--mono);font-size:12.5px;word-break:break-all;color:var(--cy2)}
+ol{padding-left:20px;margin:0}li{margin:7px 0}
+button{font:inherit;font-weight:600;border:0;border-radius:12px;padding:12px 22px;cursor:pointer;color:#1a0d00;background:linear-gradient(135deg,var(--or),var(--or2))}
+button[disabled]{opacity:.45;cursor:not-allowed}
+label.chk{display:flex;gap:8px;align-items:center;color:var(--mut);font-size:14px;margin:12px 0}
+.bar{height:12px;border-radius:8px;background:rgba(255,255,255,.08);overflow:hidden;margin:14px 0 6px}
+.bar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--or),var(--or2));transition:width .15s}
+#status{min-height:1.5em}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--or)}
+pre{background:#050a14;border:1px solid var(--line);border-radius:12px;padding:12px;max-height:240px;overflow:auto;font-size:12px;margin:10px 0 0;white-space:pre-wrap}
+small,.mut{color:var(--mut)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+</style>
+</head>
+<body>
+<main>
+<h1>SHTF OS modem flasher</h1>
+<p class="sub">Write the SHTF OS modem firmware to a Heltec WiFi LoRa 32 V3 from this page. Nothing is uploaded; the firmware is inside this file and goes straight to your board over USB.</p>
+
+<div class="card">
+  <div><b>Firmware</b> <code>shtf-modem-heltec-v3-@@VERSION@@.bin</code> &nbsp;<small>(@@SIZE@@ bytes, SHTF OS release @@RELEASE@@)</small></div>
+  <div style="margin-top:8px"><small>SHA-256 published with the release:</small><div class="hash" id="pub">@@SHA@@</div></div>
+  <div style="margin-top:8px"><small>SHA-256 of the firmware in this page, worked out just now:</small><div class="hash" id="calc">checking…</div></div>
+  <div id="vstat" style="margin-top:6px"></div>
+  <small>Compare the first line with the <code>.sha256</code> file on the <a href="https://github.com/forshaws/shtf-os/releases/tag/@@RELEASE_TAG@@" target="_blank" rel="noopener">GitHub release</a> before you flash.</small>
+</div>
+
+<div id="support" class="card bad" hidden>This browser cannot talk to USB serial devices. Use Chrome or Edge on a computer. Safari and Firefox do not support it.</div>
+
+<h2>Before you start</h2>
+<div class="card">
+<ol>
+<li>Use Chrome or Edge on a computer, with a USB cable that carries data (not a charge-only cable).</li>
+<li>Plug the board in and close any other program using it, such as a serial monitor or another browser tab.</li>
+<li>Press <b>Flash the board</b> and choose the board's USB port in the list. On macOS it is called <code>cu.usbserial-…</code>.</li>
+<li>If it cannot connect: hold the <b>PRG</b> button, press and release <b>RST</b>, then release PRG, and try again. This puts the board in flash mode.</li>
+</ol>
+</div>
+
+<div class="card">
+  <div class="row"><button id="go" type="button">Flash the board</button><span id="chip" class="mut"></span></div>
+  <label class="chk"><input type="checkbox" id="erase"> Erase the whole flash first (removes anything else on the board)</label>
+  <div class="bar"><i id="pb"></i></div>
+  <div id="status" class="mut">Ready.</div>
+  <pre id="log" hidden></pre>
+</div>
+
+<h2>After flashing</h2>
+<div class="card">
+<ol>
+<li>The board restarts by itself. If its screen stays blank, unplug it and plug it in again.</li>
+<li>Its screen should show the SHTF OS modem status. Press <b>PRG</b> to step through the pages.</li>
+<li>In SHTF OS, open <b>Messenger</b>, press <b>Radio</b>, then <b>Connect radio</b> and choose the board.</li>
+</ol>
+<small>Flashing replaces whatever firmware was on the board. This only works on the Heltec WiFi LoRa 32 V3 (ESP32-S3). The page stops if it finds a different chip.</small>
+</div>
+
+<h2>Notices</h2>
+<p class="mut" style="font-size:14px">SHTF OS modem firmware: Apache-2.0, &copy; 2026 Scot D Forshaw. The image also contains the Arduino core for the ESP32 (LGPL-2.1, ESP-IDF parts Apache-2.0), RadioLib (MIT) and U8g2 (BSD-2-Clause); sources are linked from the <a href="https://github.com/forshaws/shtf-os/blob/main/tools/heltec-modem/NOTICE.md" target="_blank" rel="noopener">notice file</a>. Flashing uses esptool-js @@ESPTOOL@@ by Espressif Systems, Apache-2.0. Source and build script: <a href="https://github.com/forshaws/shtf-os" target="_blank" rel="noopener">github.com/forshaws/shtf-os</a>. Only use the radio within the rules for licence-exempt devices where you are, and never send sealed messages on amateur-radio frequencies.</p>
+</main>
+
+<script>
+@@ESPTOOL_BUNDLE@@
+</script>
+<script>
+(function(){
+"use strict";
+var FW_B64="@@FW_B64@@", PUBLISHED="@@SHA@@";
+var $=function(i){return document.getElementById(i)};
+var logEl=$("log"), statusEl=$("status"), pb=$("pb"), go=$("go");
+function log(s){logEl.hidden=false;logEl.textContent+=s+"\n";logEl.scrollTop=logEl.scrollHeight}
+function status(s,c){statusEl.textContent=s;statusEl.className=c||"mut"}
+function b64(s){var b=atob(s),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
+function hex(buf){return Array.prototype.map.call(new Uint8Array(buf),function(x){return("0"+x.toString(16)).slice(-2)}).join("")}
+var fw=b64(FW_B64), good=false;
+if(!("serial" in navigator)){$("support").hidden=false;go.disabled=true}
+(async function(){
+  try{
+    var h=hex(await crypto.subtle.digest("SHA-256",fw));
+    $("calc").textContent=h;
+    good=(h===PUBLISHED);
+    $("vstat").innerHTML=good?'<span class="ok">The two match.</span>':'<span class="bad">They do not match. Do not flash. Download the page again from the official site.</span>';
+    if(!good)go.disabled=true;
+  }catch(e){$("calc").textContent="could not check ("+e.message+")";$("vstat").innerHTML='<span class="warn">This page could not check the firmware. It needs a secure (https) page.</span>';go.disabled=true}
+})();
+var term={clean:function(){},writeLine:function(s){log(s)},write:function(s){log(s)}};
+go.addEventListener("click",async function(){
+  if(!good)return;
+  var transport=null,loader=null;
+  go.disabled=true;pb.style.width="0";logEl.textContent="";$("chip").textContent="";
+  try{
+    status("Choose the board in the list that appears…");
+    var port=await navigator.serial.requestPort();
+    transport=new ESPTOOL.Transport(port,false);
+    loader=new ESPTOOL.ESPLoader({transport:transport,baudrate:460800,romBaudrate:115200,terminal:term});
+    status("Connecting…");
+    var chip=await loader.main();
+    $("chip").textContent=chip;
+    if(!/ESP32-S3/i.test(chip)){throw new Error("This is not an ESP32-S3 board ("+chip+"). The Heltec V3 uses an ESP32-S3, so nothing was written.")}
+    status("Writing the firmware. Do not unplug the board.");
+    await loader.writeFlash({fileArray:[{data:fw,address:0}],flashMode:"keep",flashFreq:"keep",flashSize:"keep",eraseAll:$("erase").checked,compress:true,
+      reportProgress:function(i,w,t){pb.style.width=(100*w/t).toFixed(1)+"%";status("Writing… "+Math.round(100*w/t)+"%")}});
+    pb.style.width="100%";
+    status("Restarting the board…");
+    await loader.after("hard_reset");
+    status("Done. The firmware is written and the board is restarting.","ok");
+  }catch(e){
+    var m=(e&&e.message)||String(e);
+    status("Failed: "+m+(/connect|sync|timeout|header|packet/i.test(m)?" Hold PRG, press and release RST, release PRG, then try again.":""),"bad");
+    log(String(e&&e.stack||e));
+  }finally{
+    try{if(transport)await transport.disconnect()}catch(_){}
+    go.disabled=!good;
+  }
+});
+})();
+</script>
+</body>
+</html>

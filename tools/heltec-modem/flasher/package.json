@@ -1,0 +1,9 @@
+{
+  "name": "shtf-modem-flasher",
+  "private": true,
+  "type": "module",
+  "description": "Builds one self-contained flash.html that writes the SHTF modem firmware to a Heltec WiFi LoRa 32 V3",
+  "scripts": { "build": "node build-flash.mjs" },
+  "dependencies": { "esptool-js": "0.7.1" },
+  "devDependencies": { "esbuild": "^0.25.0" }
+}
