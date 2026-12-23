@@ -56,9 +56,27 @@ Both ends need the same radio settings. The standard preset is 869.525 MHz, SF9,
 ## The board's buttons and screens
 
 * The board has one usable button, PRG. RST only restarts the board.
-* PRG, short press: next screen (Home, Radio settings, Duty cycle, Activity, three Help pages, About). The page number is at the bottom right.
-* PRG, hold for 1.5 seconds: the action named at the bottom left. On Home ("hold:test") it sends a test message to Messenger, "SHTF radio test OK". It comes from the board over USB and does not use the radio, and it proves the USB link. On Activity ("hold:clear") it resets the counters.
+* PRG, short press: next screen (Home, Radio settings, Duty cycle, Activity, Relay, three Help pages, About). The page number is at the bottom right.
+* PRG, hold for 1.5 seconds: the action named at the bottom left. On Home ("hold:test") it sends a test message to Messenger, "SHTF radio test OK". It comes from the board over USB and does not use the radio, and it proves the USB link. On Activity ("hold:clear") it resets the counters. On Relay ("hold:on/off") it switches relay mode (next section).
 * The screen sleeps after a minute and wakes on a press or radio activity.
+
+## Hilltop relay
+
+A board on high ground can repeat messages between people who cannot hear each other, for example two valleys on either side of a ridge. It needs firmware 0.3.0 or later, power (a USB power bank or a small solar panel with a battery) and no computer.
+
+1. Connect the board to Messenger once, with the radio settings your group uses, so it learns them. It keeps them in its flash. Without this step it uses the standard preset (869.525 MHz, SF9, 125 kHz, 14 dBm).
+2. On the board, press PRG until the **Relay** screen shows, then hold PRG for 1.5 seconds. The screen shows "RELAY ON". The choice is kept after a power cut.
+3. Put the board where it can see both sides, with its antenna upright and clear of metal. Unplug it from the computer: while Messenger is linked over USB, the board is a normal modem and does not relay.
+
+How it behaves:
+
+* Every packet it hears is sent again once, byte for byte. Messages stay sealed: the relay cannot read them and holds no keys. Receipts are relayed the same way, so "delivered" still works across the relay.
+* It waits 0.3 to 2 seconds (random) before sending, so the sender's radio is listening again and two relays do not send at the same moment. If it hears another relay send the same packet while it waits, it does not send it.
+* It remembers each packet for 2 minutes and never repeats it twice in that time, so relays that hear each other cannot pass a packet back and forth. A message that Messenger sends again later from its Outbox is relayed again.
+* Its own sends count against the duty cycle like any other, always with the rest, even if a host had switched the rest off for testing. A relay therefore uses its own share of the band's airtime. At most 8 packets wait; if more arrive, the ones heard first are dropped.
+* Messenger shows a relayed copy of a message it already has as "already received", and ignores relayed copies of its own messages.
+* The Relay screen counts packets relayed and skipped (heard from another relay first, or dropped from a full queue).
+* The board is not power-optimised: its processor stays awake to listen. Measure the current of your board before sizing a battery or solar panel.
 
 ## Rules the board enforces
 
