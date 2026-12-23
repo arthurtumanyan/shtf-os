@@ -33,6 +33,7 @@ Edit `config.json` for the module list and time sources (these also feed the CSP
     python3 test/t3_ui.py     # end-to-end UI incl. drag-drop, save/reopen
     python3 test/t4_tamper.py # modified bundles must refuse to boot
     python3 test/t24_radio.py # Messenger radio (simulated modems)
+    python3 test/t30_signatures.py # signed files: sign, check, tampering, Python cross-check (needs cryptography)
     node test/modem/test_js.mjs && python3 test/modem/test_py.py   # modem protocol
 
 ## Vault format (SHTFVLT1)

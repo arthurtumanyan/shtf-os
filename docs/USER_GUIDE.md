@@ -103,7 +103,7 @@ If you forgot the passphrase, use a recovery key (section 5.6).
 | Compact | Make a copy that keeps only the newest version of each file |
 | Lock | Lock the vault and clear its key from memory |
 
-With a file selected, the buttons above the list act on it: Open, Open with…, Hex, Download, History, **Copy to…** (another mounted vault), **Move…** and **Copy…** (a folder in this vault), Rename and Delete.
+With a file selected, the buttons above the list act on it: Open, Open with…, Hex, Download, **Sign** and **Check signature** (5.12), History, **Copy to…** (another mounted vault), **Move…** and **Copy…** (a folder in this vault), Rename and Delete.
 
 The status bar shows the file name, number of files, whether there are unsaved changes, and the **head** of the hash chain. Write down the head value after each important save: if an old copy of the vault is ever swapped in, the head will not match.
 
@@ -148,6 +148,20 @@ Click a column heading (Name, Size, Modified) or the **Type** button to sort; cl
 ### 5.11 Moving and copying files into folders
 
 Folders are part of a file's name, so a folder exists as long as a file is inside it. Select a file and press **Move…** or **Copy…**, then choose a folder from the list, the top level, or **New folder…** (use `/` for nested folders such as `Reports/2026`). A copy into the same folder is named `name copy.ext`. If the destination already exists you are asked before it is replaced; the old version stays in the vault history. In the **Folders** view you can also drag a file onto a folder to move it, or hold Alt to copy.
+
+### 5.12 Signing files (notices and packs)
+
+In a crisis a false notice about water, routes or meeting points does real harm. A signed file shows who it comes from and that nobody has changed it since.
+
+- **Sign:** select any file (a notice, a checklist, a `.tar.gz` pack) and press **Sign**. It writes `<name>.shtfsig` beside the file. The signature uses your Messenger identity, so create one in Messenger first. Give the file and its `.shtfsig` together, by USB stick, mail, Messenger or any other way.
+- **Check signature:** put the file and its `.shtfsig` in the same folder of a vault, select either one and press **Check signature**. The answer is one of:
+  - **Signed by you**, or **Signed by** a contact whose digits you checked in Messenger: the file comes from them and was not changed.
+  - **Signed by** a contact whose digits you have **not** checked: the key is in your contacts, but you cannot be sure it is theirs until you compare digits.
+  - **Signed by a key you do not know:** the file was not changed since it was signed, but anyone can make a key with any name. The name in the signature is only a claim.
+  - **NOT valid:** the file or the signature was changed, or the signature is for another file. Do not act on it.
+- The signature covers the file's exact bytes, its name, the time on the signer's clock and the signer's name. A renamed file still checks, and the name it was signed under is shown. Line endings in the `.shtfsig` itself may change (for example by mail); line endings in the signed file may not.
+- The `.shtfsig` is a short text file: Ed25519 (the same key Messenger uses to sign your identity code) over the file's SHA-256. Its format is described at the top of `src/apps/files.js`, so it can be checked with other tools.
+- A signature proves who signed, not that what they wrote is true. It cannot be taken back: if your vault (and so your identity) is lost or stolen, tell your contacts so they stop trusting that key.
 
 
 ## 6. The apps
