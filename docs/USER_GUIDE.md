@@ -232,7 +232,7 @@ Converts between Maidenhead grid locators, GPS coordinates and grid references. 
 
 ### 6.10 Weather
 
-Shows current conditions, the next 24 hours and a 7-day forecast. **This app needs the internet.** Weather, APRS and Clock sync are the only features that talk to external servers.
+Shows current conditions, the next 24 hours and a 7-day forecast. **The forecast needs the internet**; the barometer section below does not. Weather, APRS and Clock sync are the only features that talk to external servers.
 
 - **Location**: type a city, an airport code (IATA or ICAO; about 110 are built in and work offline), `lat,lon`, or a Maidenhead locator. Prefix with `city:` to force a city search.
 - Buttons: **Get weather**, **My location** (browser location) and **From Locator**. Nothing is requested until you press **Get weather**.
@@ -240,6 +240,9 @@ Shows current conditions, the next 24 hours and a 7-day forecast. **This app nee
 - **Settings**: forecast host and place-search host, units (metric, UK, imperial, knots) and auto-refresh (manual, 15, 30 or 60 minutes). Units default from your time zone.
 - Default provider is Open-Meteo, which needs no key. Coordinates are rounded to 0.01 degrees before they are sent.
 - Only hosts that are in the build's Content Security Policy can be used. To use another weather host, rebuild with `--weather-host=HOST` and `--geo-host=HOST`.
+- **Barometer (no internet)**: type in what any barometer shows (an aneroid on the wall, a handheld altimeter-barometer, a phone app) and press **Add reading**. Choose the unit (hPa, mmHg or inHg) and whether the barometer is **as read** or **already set to sea level** (many wall barometers are set by their owner). For an unadjusted reading, enter the altitude in metres (or press **From Locator**) and, if you know it, the air temperature; the reading is turned into sea-level pressure, which is what the outlook needs (at 1,000 m an unadjusted barometer reads about 115 hPa low). Readings go to `Logs/pressure.csv` in the vault.
+  - Read it every hour or so. With a reading from 1 to 4 hours earlier, the app shows the change over 3 hours in the Met Office's words (steady below 0.1 hPa, slowly 0.1 to 1.5, rising or falling 1.6 to 3.5, quickly 3.6 to 6.0, very rapidly above 6.0) and an outlook for the next 12 hours. A fall of 3.6 hPa or more in 3 hours adds a warning: strong wind and rain usually follow within hours.
+  - The outlook is the Zambretti method (Negretti & Zambra, 1915) in its usual linear form. It is a rough guide, made for temperate mid-latitudes, and ignores wind direction and season, which the original disc used. In mountains, local effects can outweigh it.
 - **Licence note**: Open-Meteo's free API is for non-commercial use only and requires attribution (CC BY 4.0). Commercial users need an Open-Meteo subscription or their own host.
 
 ### 6.11 APRS
