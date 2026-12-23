@@ -69,9 +69,57 @@ Tip: keep a second copy of this vault + this OS file on media that is not always
   const derive = async (pass, salt, iter) => { const raw = await deriveRaw(pass, salt, iter); try { return await keyFromRaw(raw); } finally { raw.fill(0); } };
   const seal = async (key, pt, ad) => { const iv = rnd(12); return { iv, ct: new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: ad }, key, pt)) }; };
   const unseal = async (key, iv, ct, ad) => new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: ad }, key, ct));
+  // Damage the format can detect (framing, order, chain, authentication). Such a file can still be
+  // opened as a recovered copy: see salvage() and recoverCopy().
+  const damaged = msg => Object.assign(new Error(msg), { damaged: true });
+  function readHeader(bytes) {
+    if (bytes.length < 16 || !eq(bytes.subarray(0, 8), MAGIC)) throw new Error('Not an SHTF vault file.');
+    const hlen = rd32(bytes, 8), hdrBytes = bytes.slice(12, 12 + hlen), hdr = JSON.parse(unutf8(hdrBytes));
+    if (hdr.v !== 1) throw new Error('Unsupported vault version ' + hdr.v);
+    if (!Number.isInteger(hdr.iter) || hdr.iter < 100000 || hdr.iter > 20000000) throw new Error('Vault header has an unsafe key-derivation setting (' + hdr.iter + ').');
+    if (hdr.kdf !== 'PBKDF2-SHA256' || !hdr.salt || !hdr.check || !hdr.check.iv || !hdr.check.ct) throw new Error('Vault header is incomplete or damaged.');
+    return { hdr, hdrBytes, start: 12 + hlen };
+  }
   function parseRec(r) {
     const seq = rd32(r, 0), prev = r.subarray(4, 36), ivM = r.subarray(36, 48), mlen = rd32(r, 48);
     return { seq, prev, ivM, metaCt: r.subarray(52, 52 + mlen), ivD: r.subarray(52 + mlen, 64 + mlen), dataCt: r.subarray(64 + mlen) };
+  }
+
+  // Keep every record of a damaged file that still authenticates. Each record's AES-GCM tags cover
+  // its own seq and prev, so a record that passes is byte for byte what was written, whatever the
+  // damage around it. Where a record does not pass (or its length field is damaged), scan forward
+  // for the next record that does. Returns the good records in order and what was lost.
+  async function salvage(bytes, start, key) {
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.length), good = [], lost = [];
+    let off = start, next = 0;
+    const metaAt = async o => {
+      const rl = dv.getUint32(o);
+      if (rl < 64 || o + 4 + rl > bytes.length) return null;
+      const rb = bytes.slice(o + 4, o + 4 + rl), p = parseRec(rb);
+      if (p.seq < next || rd32(rb, 48) > rl - 64) return null;
+      try { return { p, end: o + 4 + rl, meta: JSON.parse(unutf8(await unseal(key, p.ivM, p.metaCt, aad(p.seq, p.prev, 77)))) }; } catch { return null; }
+    };
+    while (off + 4 <= bytes.length) {
+      let r = await metaAt(off);
+      if (!r) {
+        let o = off + 1;
+        for (; o + 68 <= bytes.length; o++) {
+          const s = dv.getUint32(o + 4);
+          if (s >= next && s - next < 0x10000 && (r = await metaAt(o))) break;
+        }
+        lost.push({ from: off, to: r ? o : bytes.length, seqs: r ? [next, r.p.seq - 1] : [next, null] });
+        if (!r) { off = bytes.length; break; }
+      } else if (r.p.seq > next) lost.push({ from: off, to: off, seqs: [next, r.p.seq - 1] });
+      const { p, meta } = r;
+      let data = null;
+      try { data = await unseal(key, p.ivD, p.dataCt, aad(p.seq, p.prev, 68)); } catch { /* reported below */ }
+      if (data && (meta.op !== 'put' || hex(await sha256(data)) === meta.sha)) good.push({ seq: p.seq, meta, data });
+      else lost.push({ from: off, to: r.end, seqs: [p.seq, p.seq], name: meta.name });
+      next = p.seq + 1; off = r.end;
+    }
+    if (off < bytes.length) lost.push({ from: off, to: bytes.length, seqs: [next, null] });
+    for (const x of lost) if (x.name != null) x.superseded = good.some(g => g.seq > x.seqs[0] && g.meta.name === x.name);
+    return { good, lost };
   }
 
   // ====================================================================== one vault
@@ -97,43 +145,58 @@ Tip: keep a second copy of this vault + this OS file on media that is not always
 
     V.load = async (bytes, name, handle) => {
       bytes = new Uint8Array(bytes);
-      if (bytes.length < 16 || !eq(bytes.subarray(0, 8), MAGIC)) throw new Error('Not an SHTF vault file.');
-      const hlen = rd32(bytes, 8), hdrBytes = bytes.slice(12, 12 + hlen), hdr = JSON.parse(unutf8(hdrBytes));
-      if (hdr.v !== 1) throw new Error('Unsupported vault version ' + hdr.v);
-      if (!Number.isInteger(hdr.iter) || hdr.iter < 100000 || hdr.iter > 20000000) throw new Error('Vault header has an unsafe key-derivation setting (' + hdr.iter + ').');
-      if (hdr.kdf !== 'PBKDF2-SHA256' || !hdr.salt || !hdr.check || !hdr.check.iv || !hdr.check.ct) throw new Error('Vault header is incomplete or damaged.');
-      let off = 12 + hlen, expected = await sha256(hdrBytes);
+      const { hdr, hdrBytes, start } = readHeader(bytes);
+      let off = start, expected = await sha256(hdrBytes);
       const hdrHash = hex(expected), recs = [];
       while (off < bytes.length) {
-        if (off + 4 > bytes.length) throw new Error('Vault is truncated (partial record header).');
+        if (off + 4 > bytes.length) throw damaged('Vault is truncated (partial record header).');
         const rl = rd32(bytes, off); off += 4;
-        if (rl < 64 || off + rl > bytes.length) throw new Error('Vault is truncated or damaged at record ' + recs.length + '.');
+        if (rl < 64 || off + rl > bytes.length) throw damaged('Vault is truncated or damaged at record ' + recs.length + '.');
         const rb = bytes.slice(off, off + rl); off += rl;
         const seq = rd32(rb, 0);
-        if (seq !== recs.length) throw new Error('Record order is wrong at ' + recs.length + '.');
-        if (!eq(rb.subarray(4, 36), expected)) throw new Error('Hash chain broken at record ' + seq + ' — vault was modified.');
+        if (seq !== recs.length) throw damaged('Record order is wrong at ' + recs.length + '.');
+        if (!eq(rb.subarray(4, 36), expected)) throw damaged('Hash chain broken at record ' + seq + ' — vault was modified.');
         expected = await sha256(rb);
         recs.push({ bytes: rb, seq, prev: rb.subarray(4, 36), hash: expected, meta: null });
       }
       Object.assign(V, { hdr, hdrBytes, _hdrHash: hdrHash, recs, key: null, state: 'locked', name: name || 'vault.shtfvault', handle: handle || null, dirty: false });
       emit();
     };
+    // A damaged file opened as a new, unsaved vault: unlocking it keeps the records that authenticate
+    // and re-chains them. It has no file handle, so Save can never write over the damaged original.
+    V.loadDamaged = async (bytes, name) => {
+      bytes = new Uint8Array(bytes);
+      const { hdr, hdrBytes, start } = readHeader(bytes);
+      Object.assign(V, { hdr, hdrBytes, _hdrHash: hex(await sha256(hdrBytes)), recs: [], key: null, state: 'locked', handle: null, dirty: false,
+        name: String(name || 'vault').replace(/\.shtfvault$/i, '') + '-recovered.shtfvault', _salvage: { bytes, start } });
+      emit();
+    };
+    const useKey = async key => {
+      V.key = key;
+      if (V._salvage) {
+        const { bytes, start } = V._salvage, r = await salvage(bytes, start, key);
+        V.state = 'open';
+        for (const g of r.good) await append(g.meta, g.data);
+        V._salvage = null; V.recovery = { kept: r.good.length, lost: r.lost };
+        emit(); return;
+      }
+      for (const r of V.recs) {
+        try { await decMeta(r); } catch { V.key = null; V.recs.forEach(x => { x.meta = null; }); throw damaged('Record ' + r.seq + ' is damaged: it does not pass its authentication check.'); }
+      }
+      V.state = 'open'; emit();
+    };
 
     V.unlock = async pass => {
       const key = await derive(pass, unb64(V.hdr.salt), V.hdr.iter);
       try { await unseal(key, unb64(V.hdr.check.iv), unb64(V.hdr.check.ct), utf8('hdr')); } catch { throw new Error('Wrong passphrase.'); }
-      V.key = key;
-      try { for (const r of V.recs) await decMeta(r); } catch (e) { V.key = null; V.recs.forEach(r => { r.meta = null; }); throw e; }
-      V.state = 'open'; emit();
+      await useKey(key);
     };
     const checkKey = async key => { try { await unseal(key, unb64(V.hdr.check.iv), unb64(V.hdr.check.ct), utf8('hdr')); return true; } catch { return false; } };
     // open with the raw 256-bit key (from a recovery key / Shamir shares) instead of the passphrase
     V.unlockWithKey = async raw => {
       const key = await keyFromRaw(raw);
       if (!(await checkKey(key))) throw new Error('That recovery key does not belong to this vault.');
-      V.key = key;
-      try { for (const r of V.recs) await decMeta(r); } catch (e) { V.key = null; V.recs.forEach(r => { r.meta = null; }); throw e; }
-      V.state = 'open'; emit();
+      await useKey(key);
     };
     // re-derive the raw key from the passphrase (never kept in memory) so it can be printed as a recovery key
     V.rawKey = async pass => {
@@ -282,13 +345,15 @@ Tip: keep a second copy of this vault + this OS file on media that is not always
   async function recoveryUnlock(v) {
     const ta = h('textarea', { class: 'inp mono', rows: 6, spellcheck: false, placeholder: 'SHTF-RK1-…   (or paste your SHTF-SH1-… shares, one per line)', style: { width: '100%', resize: 'vertical' } });
     const err = h('div', { class: 'err' });
+    let dmg = null;
     const raw = await K.ui.modal({
       title: 'Unlock with recovery key', width: 520, cancelValue: null,
       content: h('div', null, h('div', { class: 'mut', style: { marginBottom: '8px' } }, 'Paste the recovery key, or enough shares to rebuild it (2 or more, one per line).'), ta, err),
       buttons: [{ label: 'Cancel', value: null }, { label: 'Unlock', value: true, primary: true, validate: async () => {
-        try { ta._raw = await K.recovery.parseAny(ta.value); await v.unlockWithKey(ta._raw); return true; } catch (e) { err.textContent = e.message; return false; } finally { if (ta._raw) ta._raw.fill(0); ta._raw = null; }
+        try { ta._raw = await K.recovery.parseAny(ta.value); await v.unlockWithKey(ta._raw); return true; } catch (e) { if (e.damaged) { dmg = e; return true; } err.textContent = e.message; return false; } finally { if (ta._raw) ta._raw.fill(0); ta._raw = null; }
       } }],
     });
+    if (dmg) return dmg;     // the key is right but the file is damaged: unlockLoop offers a recovered copy
     if (raw) K.ui.toast('Unlocked with recovery key', 'ok');
     return !!raw;
   }
@@ -382,9 +447,47 @@ Tip: keep a second copy of this vault + this OS file on media that is not always
     for (;;) {
       const p = await K.ui.passphrase({ title: 'Unlock vault', message: v.label(), error: err, alt: 'Use recovery key…' });
       if (p == null) return false;
-      if (typeof p === 'object') { if (await recoveryUnlock(v)) return true; continue; }
-      try { await v.unlock(p); return true; } catch (e) { err = e.message; }
+      let dmg = null;
+      if (typeof p === 'object') { const r = await recoveryUnlock(v); if (r === true) return true; if (!r) continue; dmg = r; }
+      else try { await v.unlock(p); return true; } catch (e) { if (!e.damaged) { err = e.message; continue; } dmg = e; }
+      if (await offerRecovery(v.label(), dmg)) await recoverCopy(new Uint8Array(await v.toBlob().arrayBuffer()), v.name);
+      return false;
     }
+  }
+  // ---- damaged vault files ----
+  const offerRecovery = (label, e) => K.ui.modal({
+    title: 'This vault file is damaged', width: 520, cancelValue: false,
+    content: h('div', { style: { whiteSpace: 'pre-wrap' } }, [
+      `“${label}”: ${e.message}`, '',
+      'A recovered copy can be opened instead. It keeps every record that still passes its authentication check, in order, and leaves out the damaged parts. You will see exactly what was lost.', '',
+      'The damaged file is not changed. The copy is new and unsaved.'].join('\n')),
+    buttons: [{ label: 'Cancel', value: false }, { label: 'Open a recovered copy…', value: true, primary: true }],
+  });
+  async function recoverCopy(bytes, name) {
+    const v = makeVault();
+    await v.loadDamaged(bytes, name);
+    K.mount.add(v);
+    if (!(await unlockLoop(v))) { await K.mount.unmount(v); return null; }
+    const r = v.recovery, files = new Set(v.list().map(f => f.name)), lines = [];
+    const bytesTxt = x => x.to > x.from ? ` (bytes ${x.from}–${x.to - 1})` : '';
+    for (const x of r.lost) {
+      const [a, b] = x.seqs;
+      if (x.name != null) lines.push(`• Record ${a}, “${x.name}”: contents damaged. ` + (x.superseded ? 'A newer version is intact.' : files.has(x.name) ? 'An older version is shown.' : 'Not in the recovered copy.'));
+      else if (b == null) lines.push(`• Everything from record ${a} to the end of the file could not be read${bytesTxt(x)}.`);
+      else if (b >= a) lines.push(`• Record${b > a ? 's ' + a + '–' + b : ' ' + a} could not be read${bytesTxt(x)}.`);
+      else lines.push(`• Unreadable bytes skipped${bytesTxt(x)}; no record is missing there.`);
+    }
+    const unknown = r.lost.some(x => x.name == null && (x.seqs[1] == null || x.seqs[1] >= x.seqs[0]));
+    await K.ui.modal({
+      title: r.lost.length ? 'Recovered copy opened, with losses' : 'Recovered copy opened', width: 560,
+      content: h('div', { style: { whiteSpace: 'pre-wrap' } }, [
+        `“${K.mount.label(v)}” holds ${r.kept} record${r.kept === 1 ? '' : 's'} that passed the authentication check, and ${files.size} file${files.size === 1 ? '' : 's'}.`,
+        ...(lines.length ? ['', 'Lost:', ...lines] : []),
+        ...(unknown ? ['', 'A record that could not be read may have held a newer version of a file (you now see an older one) or a deletion (the file is back).'] : []),
+        '', 'The damaged file was not changed. Save this copy to a NEW file, check it, and then write down its chain head:', v.head()].join('\n')),
+      buttons: [{ label: 'OK', value: true, primary: true }],
+    });
+    return v;
   }
   const nextName = () => { let n = 1, nm = 'vault.shtfvault'; while (K.vaults.some(v => v.name === nm)) nm = `vault${++n}.shtfvault`; return nm; };
   async function createFlow() {
@@ -398,7 +501,12 @@ Tip: keep a second copy of this vault + this OS file on media that is not always
   }
   async function openFlow(file, handle) {
     const v = makeVault();
-    try { await v.load(await file.arrayBuffer(), file.name, handle); } catch (e) { K.ui.alert(e.message, 'Cannot open vault'); return null; }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    try { await v.load(bytes, file.name, handle); } catch (e) {
+      if (e.damaged && await offerRecovery(file.name, e)) return recoverCopy(bytes, file.name);
+      if (!e.damaged) K.ui.alert(e.message, 'Cannot open vault');
+      return null;
+    }
     const dup = K.vaults.find(x => x.hdr && x.hdr.id === v.hdr.id && x.recs.length === v.recs.length);
     if (dup) { K.mount.setActive(dup); K.ui.toast('That vault is already mounted'); return dup; }
     K.mount.add(v);

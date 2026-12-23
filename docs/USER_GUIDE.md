@@ -149,6 +149,17 @@ Click a column heading (Name, Size, Modified) or the **Type** button to sort; cl
 
 Folders are part of a file's name, so a folder exists as long as a file is inside it. Select a file and press **Move…** or **Copy…**, then choose a folder from the list, the top level, or **New folder…** (use `/` for nested folders such as `Reports/2026`). A copy into the same folder is named `name copy.ext`. If the destination already exists you are asked before it is replaced; the old version stays in the vault history. In the **Folders** view you can also drag a file onto a folder to move it, or hold Alt to copy.
 
+### 5.12 Damaged vault files
+
+A changed or missing byte anywhere in a vault file (a bad floppy sector, a failing USB stick, a copy that stopped part way) breaks the hash chain, and the vault is not opened as it is. Instead SHTF OS offers **Open a recovered copy…**:
+
+1. Enter the passphrase or use a recovery key, as for a normal unlock.
+2. Every record that still passes its authentication check is kept, in its original order. Where a record's length is damaged, the rest of the file is searched for the next record that passes.
+3. A report lists what was lost: records with damaged contents by file name, unreadable records by number and byte range. A lost record may have held a newer version of a file (you then see the older one) or a deletion (the file is back); the report says so.
+4. The copy is a new, unsaved vault named `<name>-recovered`. It has no link to the damaged file, so **Save** asks where to write it and can never overwrite the original. Write down its new chain head.
+
+Keep the damaged file until you have checked the recovered copy. A damaged header cannot be recovered, because it holds the key-derivation salt; use a backup copy.
+
 
 ## 6. The apps
 
