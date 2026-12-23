@@ -25,6 +25,7 @@ Download these files from the project's GitHub Releases page. You need `shtf-os.
 | `shtf-os-net.html` | The "net" build. WebSocket access to any host (asks first for non-private addresses). |
 | `shtf-os.sha256` | The published checksums and the publisher key. |
 | `shtf-modem-heltec-v3-<version>.bin` and `.bin.sha256` | Optional. Firmware for the Heltec WiFi LoRa 32 V3 radio board used by Messenger. Check it with `shasum -a 256` against the `.sha256` file. See `docs/RADIO_MODEM.md`. |
+| `shtfos-<version>-x86_64.iso` and `.iso.sha256` | Optional. A bootable USB image that starts straight into SHTF OS. It is a separate release, named `usb-<version>`. Check it with `shasum -a 256` against the `.sha256` file, then write it to a stick with balenaEtcher or `dd`. |
 
 Always keep a copy on a USB stick or other medium that is separate from your main computer.
 
