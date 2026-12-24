@@ -387,7 +387,17 @@ Sends and reads Morse code with nothing but the computer's own speaker, screen a
 
 How well it reads, on simulated signals: no errors at 5 to 45 words per minute when clean or with noise as strong as the signal in a 2.5 kHz channel at 18 words per minute; one or two characters in a hundred wrong when the noise is three times stronger than that. Uneven hand sending is harder: up to 15 % timing error reads almost without mistakes, 20 % gives about one wrong character in ten. It has not been tried on signals off the air yet.
 
-**Table** lists every code.
+**Chinese**
+
+Chinese characters are sent as the Chinese telegraph code: each one is a four-figure number, so 中文 goes as `0022 2429`. Type characters to get the groups, or groups to get the characters; each pair is listed below so it can be checked.
+
+- There are two code books: **Mainland** (7,078 simplified characters) and **Taiwan** (9,024 traditional ones). Both ends must use the same one. Most codes agree, but some mean different characters; when they do, the other book's character is shown in grey.
+- **Put in Send** hands the groups to the Send tab. **Take from Read** turns figures that were read into characters. Groups run together are cut into fours; a group that is not in the book, or lost a figure, is shown in square brackets.
+- **Short figures** sends 1, 2, 3, 7, 8, 9 and 0 as A, U, V, B, D, N and T, which is about half as long. Only use it when the other end knows, and tick it to read such a message.
+- Words with Latin letters, such as callsigns, go as they are. Bare figures would be taken for codes, so write them as characters (三 for 3). The special codes for punctuation, dates and letters in the printed books are not included, because the source of the tables does not have them.
+- The characters show only if the computer has a Chinese font. The groups are right either way.
+
+**Table** lists every Morse code.
 
 ## 7. Settings
 
@@ -450,4 +460,4 @@ Tested with an automated test suite against the test build. Not yet tested: live
 
 SHTF OS is © 2026 Scot D Forshaw and released under the **Apache License 2.0**. You may use, modify and redistribute it, keeping the copyright, licence and `NOTICE` file. The names "SHTF OS" and "Toridion" and the publisher signing key are not licensed: only releases signed by the publisher's key are official releases.
 
-Weather data by Open-Meteo.com (CC BY 4.0).
+Weather data by Open-Meteo.com (CC BY 4.0). Chinese telegraph code tables from the Unicode Han Database, © 2001-2026 Unicode, Inc. (Unicode License V3, see `NOTICE`).

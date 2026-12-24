@@ -30,6 +30,7 @@
     "shell",
     "lib-msg",
     "lib-modem",
+    "lib-ctc",
     "qr",
     "apps/files",
     "apps/text",
