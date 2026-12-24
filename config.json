@@ -1,6 +1,6 @@
 {
   "name": "SHTF OS",
-  "version": "0.12.1",
+  "version": "0.13.0",
   "built": "2026-12-20",
   "timeSources": [
     {
@@ -18,6 +18,7 @@
   ],
   "examples": [
     "examples/invaders.bas",
+    "examples/civ_freq.bas",
     "examples/asteroid_blast.bas"
   ],
   "modules": [
@@ -29,6 +30,7 @@
     "shell",
     "lib-msg",
     "lib-modem",
+    "lib-ctc",
     "qr",
     "apps/files",
     "apps/text",
@@ -50,6 +52,7 @@
     "apps/camera",
     "apps/weather",
     "apps/aprs",
+    "apps/morse",
     "apps/clock",
     "apps/auth",
     "apps/system",
