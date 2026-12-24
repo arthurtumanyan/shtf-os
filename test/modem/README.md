@@ -28,7 +28,7 @@ The host picks `seq`; the modem repeats it in its reply. Events from the modem (
 | type | name | payload |
 |---|---|---|
 | 80 | OK | echo of the command type |
-| 81 | HELLO_ACK | protocol, fw major, minor, patch, board (1 = Heltec WiFi LoRa 32 V3), capabilities u16 (1 button test, 2 display, 4 duty cycle, 8 accepts the "rest off" flag), max packet (255) |
+| 81 | HELLO_ACK | protocol, fw major, minor, patch, board (1 = Heltec WiFi LoRa 32 V3), capabilities u16 (1 button test, 2 display, 4 duty cycle, 8 accepts the "rest off" flag, 16 can relay), max packet (255) |
 | 82 | CONFIG_OK | the settings now in use (same 12 bytes as CONFIG; duty may be lower than asked) |
 | 83 | TX_DONE | air time ms u32, rest ms u32 (the radio will refuse to send again for this long) |
 | 84 | TX_REFUSED | reason u8 (1 duty cycle, 2 size, 3 not configured, 4 busy), wait ms u32 |
@@ -43,6 +43,7 @@ The host picks `seq`; the modem repeats it in its reply. Events from the modem (
 * Power at most 14 dBm. Sync words 0x12, 0x34 and 0x2B (LoRaWAN, Meshtastic and the default private network) are refused.
 * With the "rest off" flag (CONFIG duty bit 15) no rest is kept and TX_DONE reports a rest of 0. Frequency, power, sync and the rest of the CONFIG checks still apply, and the flag is not stored: a restart or a new CONFIG without it brings the rest back.
 * After each packet the radio rests `air time x (1000 - duty) / duty`. A TX during the rest is refused with the time left. The timer survives the 49-day wrap of the millisecond clock.
+* Relay mode (capability 32, firmware 0.4.0): switched on at the board, not over this protocol, and active only while no host frame has arrived for 12 seconds. Each packet heard is sent again once, byte for byte, after 300 ms plus up to 1700 ms at random; a packet heard again within 2 minutes (by its FNV-1a hash and length) is not sent again, and one heard again while waiting is not sent at all. Relayed packets always keep the duty-cycle rest. At most 8 wait; the ones heard first are dropped. Packets heard are still passed to the host as RX events. The relay setting and the last CONFIG a host sent are kept in flash; at power-up with relay on, the board sets the radio up from them (or the standard preset) after the same checks as CONFIG.
 * Default settings: 869.525 MHz, 125 kHz, SF9, CR 4/5, 14 dBm, sync word 0x5A, duty 10 % (the cap of the 869.4-869.65 MHz band). A sealed message takes 0.6 to 1.2 s on air at SF9.
 
 Check the limits against the current Ofcom rules for licence-exempt short range devices before relying on them.
