@@ -60,6 +60,10 @@ Both ends need the same radio settings. The standard preset is 869.525 MHz, SF9,
 * PRG, hold for 1.5 seconds: the action named at the bottom left. On Home ("hold:test") it sends a test message to Messenger, "SHTF radio test OK". It comes from the board over USB and does not use the radio, and it proves the USB link. On Activity ("hold:clear") it resets the counters.
 * The screen sleeps after a minute and wakes on a press or radio activity.
 
+## North America (915 MHz)
+
+For 902-928 MHz use the 915 MHz image (`shtf-modem-heltec-v3-us-<version>.bin`) on a board sold for that band; on the flasher page choose **North America**. The 868 MHz and 915 MHz images each refuse the other band's channels. Messenger sees which one is connected and offers the matching settings. This build is not yet tested on a board.
+
 ## Rules the board enforces
 
 * Only licence-exempt channels in 868.0 to 868.6 MHz (1 % duty), 868.7 to 869.2 MHz (0.1 %) and 869.4 to 869.65 MHz (10 %). Anything else is refused.

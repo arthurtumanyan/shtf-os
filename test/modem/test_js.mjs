@@ -71,4 +71,20 @@ ok(rv.cases.find(c => c.name === 'escapes').setup.startsWith('c00133dbdcdbdd08c0
   ok(worst <= 1, 'rnode: SHTF OS air time is never below the firmware\'s own count (worst ratio ' + worst.toFixed(4) + ')');
 }
 ok(L.rnLongtermPct(Uint8Array.of(0, 5, 0x03, 0xE8, 0, 0, 0, 0, 1, 2, 255)) === 10 && L.rnLongtermPct(Uint8Array.of(1)) === null, 'rnode one-hour air time readout');
+
+
+// ---- region: 915 MHz (North America) build
+{ const us = Object.assign({}, L.PRESETS_US.standard); delete us.label;
+  ok(L.checkConfig(us, 'us').ok && L.checkConfig(us, 'us').cfg.duty === 1000, 'US standard preset is accepted in the US band, no duty cap');
+  ok(!L.checkConfig(us).ok && !L.checkConfig(us, 'eu').ok, 'US preset is refused by the 868 MHz rules');
+  const eu = Object.assign({}, L.PRESETS.standard); delete eu.label;
+  ok(!L.checkConfig(eu, 'us').ok, '868 MHz preset is refused by the 915 MHz rules');
+  for (const k in L.PRESETS_US) { const { label, ...c } = L.PRESETS_US[k]; ok(L.checkConfig(c, 'us').ok, 'US preset ' + k); }
+  ok(L.checkConfig(Object.assign({}, us, { freqKHz: 902100 }), 'us').ok === false && L.checkConfig(Object.assign({}, us, { freqKHz: 902250 }), 'us').ok === true, '500 kHz channel must fit inside 902-928 MHz (edge check)');
+  ok(L.checkConfig(Object.assign({}, us, { freqKHz: 927800 }), 'us').ok === false && L.checkConfig(Object.assign({}, us, { freqKHz: 927750 }), 'us').ok === true, 'upper edge');
+  ok(!L.checkConfig(Object.assign({}, us, { power: 15 }), 'us').ok, 'power ceiling is still 14 dBm in the US build');
+  ok(L.regionOf(0x0D) === 'eu' && L.regionOf(0x1D) === 'us' && L.regionOf(0) === 'eu', 'region from the caps bit; old firmware counts as 868');
+  ok(L.presetsFor('us') === L.PRESETS_US && L.presetsFor('eu') === L.PRESETS && L.presetsFor() === L.PRESETS, 'presetsFor');
+  const a = Math.round(L.airtimeMs(Object.assign({ cr: 5 }, us, { sf: 10 }), 117)), b = Math.round(L.airtimeMs(Object.assign({ cr: 5 }, us, { sf: 11 }), 245));
+  ok(a >= 280 && a <= 300 && b >= 1000 && b <= 1020, 'airtime numbers from the issue: SF10 117 B about 0.29 s, SF11 245 B about 1.01 s (' + a + ', ' + b + ')'); }
 console.log(bad ? bad + ' FAILED of ' + n : n + ' checks passed'); process.exit(bad ? 1 : 0);

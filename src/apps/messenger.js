@@ -346,8 +346,9 @@
       // it is given, so SHTF OS checks the band and power and keeps the rest (radio.restUntil) itself.
       const radio = { noDuty: false, state: 'off', kind: null, port: null, reader: null, writer: null, parser: null, rn: null, rnWait: null, rnLt: null, seq: 0, wait: new Map(), chain: Promise.resolve(), info: null, cfg: null, status: null, heard: 0, other: 0, notes: [], restUntil: 0, onChange: null, rxq: Promise.resolve(), poll: null };
       const radioChanged = () => { drawSide(); drawMain(); if (radio.onChange) radio.onChange(); };
-      const presetCfg = p => { const c = Object.assign({}, D.PRESETS[p] || D.PRESETS.standard); delete c.label; return c; };
-      const wantedCfg = () => settings.radio.preset === 'custom' && settings.radio.cfg ? settings.radio.cfg : presetCfg(settings.radio.preset);
+      const region = () => D.regionOf(radio.info ? radio.info.caps : 0);   // 'us' only when the connected modem is the 915 MHz build
+      const presetCfg = p => { const P = D.presetsFor(region()), c = Object.assign({}, P[p] || P.standard); delete c.label; return c; };
+      const wantedCfg = () => settings.radio.preset === 'custom' && settings.radio.cfg && D.checkConfig(settings.radio.cfg, region()).ok ? settings.radio.cfg : presetCfg(settings.radio.preset === 'custom' ? 'standard' : settings.radio.preset);
       const saveSettings = () => serial(() => put(SETF, { v: 1, stun: settings.stun, radio: settings.radio }));
       function rcmd(type, payload, ms) {
         const run = () => new Promise((res, rej) => {
@@ -448,7 +449,7 @@
         const ok = await radioApply(); radioChanged(); return ok;
       }
       async function radioApply() {
-        const chk = D.checkConfig(Object.assign({}, wantedCfg(), { noDuty: !!radio.noDuty && !!radio.info && !!(radio.info.caps & D.CAP.NO_DUTY) })); if (!chk.ok) { K.ui.toast('Radio settings: ' + chk.error, 'bad'); return false; }
+        const chk = D.checkConfig(Object.assign({}, wantedCfg(), { noDuty: !!radio.noDuty && !!radio.info && !!(radio.info.caps & D.CAP.NO_DUTY) }), region()); if (!chk.ok) { K.ui.toast('Radio settings: ' + chk.error, 'bad'); return false; }
         if (radio.kind === 'rnode') {   // each value must come back as sent; until all have, radio.cfg stays empty and nothing is sent
           radio.cfg = null;
           try {
@@ -516,7 +517,7 @@
               st === 'ready' && !rnode ? btn('Refresh status', async () => { try { const f = await rcmd(D.C.STATUS, new Uint8Array(0), 2000); if (f.type === D.R.STATUS) radio.status = D.readStatus(f.payload); } catch (e) { /* shown below */ } draw(); }) : null),
             h('div', { class: 'mut', style: { fontSize: '12px', marginBottom: '8px' } }, 'Needs Chrome or Edge, and either the SHTF modem firmware on a Heltec WiFi LoRa 32 V3 (see tools/heltec-modem/README.md) or RNode firmware ' + D.RN.MIN_FW.join('.') + ' or newer on any board it supports. The board only moves sealed packets. Keys never leave this computer. An RNode only talks to other RNodes, not to boards with the SHTF modem firmware.'));
           const w = wantedCfg(), pre = h('select', { class: 'inp', style: { width: 'auto' }, onchange: e => { settings.radio.preset = e.target.value; if (e.target.value === 'custom') settings.radio.cfg = settings.radio.cfg || presetCfg('standard'); draw(); } },
-            [...Object.keys(D.PRESETS).map(k => h('option', { value: k, selected: settings.radio.preset === k }, D.PRESETS[k].label)), h('option', { value: 'custom', selected: settings.radio.preset === 'custom' }, 'Custom (advanced)')]);
+            [...Object.keys(D.presetsFor(region())).map(k => h('option', { value: k, selected: settings.radio.preset === k }, D.presetsFor(region())[k].label)), h('option', { value: 'custom', selected: settings.radio.preset === 'custom' }, 'Custom (advanced)')]);
           body.append(h('label', { class: 'mut', style: { fontSize: '12px' } }, 'Radio settings. Both ends must use the same.'), h('div', null, pre));
           let f = null;
           if (settings.radio.preset === 'custom') {
@@ -526,14 +527,14 @@
             body.append(h('div', { class: 'row', style: { flexWrap: 'wrap', gap: '6px', marginTop: '6px', alignItems: 'center' } }, 'MHz', fr, bw, 'SF', sf, 'CR 4/', cr, 'dBm', pw, 'sync', sy, 'preamble', pa, 'duty %', du));
           }
           const air = rnode ? D.rnAirtimeMs : D.airtimeMs, t117 = air(w, 117), t245 = air(w, 245);
-          body.append(h('div', { class: 'mut', style: { fontSize: '12px', margin: '6px 0' } }, 'About ' + (t117 / 1000).toFixed(1) + ' to ' + (t245 / 1000).toFixed(1) + ' s on air per message. After each message the radio waits up to ' + Math.round(1000 / w.duty) + ' times the air time before it sends the next (the duty-cycle limit, ' + (rnode ? 'kept by SHTF OS, with the RNode\'s own one-hour limit set to the same share' : 'enforced inside the radio') + ').'),
-            h('div', { class: 'mut', style: { fontSize: '12px', marginBottom: '6px' } }, 'Sealed messages only go on licence-exempt 868 MHz channels. Never put them on amateur-radio frequencies: that is not allowed under the UK licence.'));
-          if (st === 'ready' && info && (info.caps & D.CAP.NO_DUTY)) {
+          body.append(h('div', { class: 'mut', style: { fontSize: '12px', margin: '6px 0' } }, 'About ' + (t117 / 1000).toFixed(1) + ' to ' + (t245 / 1000).toFixed(1) + ' s on air per message. ' + (w.duty >= 1000 ? 'There is no rest between messages on this band.' : 'After each message the radio waits up to ' + Math.round(1000 / w.duty) + ' times the air time before it sends the next (the duty-cycle limit, ' + (rnode ? 'kept by SHTF OS, with the RNode\'s own one-hour limit set to the same share' : 'enforced inside the radio') + ').')),
+            h('div', { class: 'mut', style: { fontSize: '12px', marginBottom: '6px' } }, region() === 'us' ? 'Sealed messages only go on the licence-free 902-928 MHz band (FCC Part 15 / Canada RSS-247 rules; you are responsible for meeting them). Never use amateur-radio frequencies or privileges for them: the 33 cm amateur band overlaps this range.' : 'Sealed messages only go on licence-exempt 868 MHz channels. Never put them on amateur-radio frequencies: that is not allowed under the UK licence.'));
+          if (st === 'ready' && info && (info.caps & D.CAP.NO_DUTY) && region() === 'eu') {
             const ov = h('input', { type: 'checkbox', checked: !!radio.noDuty, onchange: async e => { radio.noDuty = e.target.checked; if (radio.noDuty) K.ui.toast('Duty-cycle rest is OFF until you disconnect. For bench testing only.', 'warn'); await radioApply(); draw(); } });
             body.append(h('label', { class: 'row', style: { fontSize: '12px', margin: '6px 0', gap: '6px', alignItems: 'flex-start' } }, ov, h('span', null, h('b', null, 'Switch the rest between messages off (testing only). '), 'The 868 MHz duty-cycle limit is a legal limit: with this on, you are responsible for keeping to it. It switches itself off when you disconnect or unplug the board.')));
           }
           body.append(btn('Save and apply', async () => {
-            if (f) { const c = f(), r = D.checkConfig(c); if (!r.ok) { msg.textContent = r.error; return; } settings.radio.cfg = c; }
+            if (f) { const c = f(), r = D.checkConfig(c, region()); if (!r.ok) { msg.textContent = r.error; return; } settings.radio.cfg = c; }
             msg.textContent = ''; await saveSettings(); if (radio.state === 'ready') await radioApply(); K.ui.toast('Radio settings saved', 'ok'); draw();
           }, true), msg);
           if (st === 'ready') {
@@ -654,7 +655,7 @@
           if (!me) { setup(); return; }
           settings = { stun: '', radio: { preset: 'standard' } };
           if (V.has(SETF)) { try { const j = JSON.parse(K.unutf8((await V.get(SETF)).bytes)); if (typeof j.stun === 'string' && (!j.stun || STUN_RE.test(j.stun))) settings.stun = j.stun;
-            const r = j.radio; if (r && (r.preset === 'custom' ? r.cfg && D.checkConfig(r.cfg).ok : D.PRESETS[r.preset])) settings.radio = { preset: r.preset, cfg: r.preset === 'custom' ? r.cfg : undefined }; } catch (e) { /* defaults */ } }
+            const r = j.radio; if (r && (r.preset === 'custom' ? r.cfg && (D.checkConfig(r.cfg, 'eu').ok || D.checkConfig(r.cfg, 'us').ok) : D.PRESETS[r.preset])) settings.radio = { preset: r.preset, cfg: r.preset === 'custom' ? r.cfg : undefined }; } catch (e) { /* defaults */ } }
           await loadContacts(); loadIndex();
           win.setTitle('Messenger — ' + me.name);
           drawSide(); drawMain();
