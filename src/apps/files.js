@@ -62,7 +62,7 @@
     if (K.sigTrust && !K.vaults.includes(K.sigTrust)) K.sigTrust = null;   // unmounted: fail closed until a vault is made home
   });
   // untrusted names (contacts, signer) shown in a verdict: no control, line-separator or bidi characters, at most 60 characters
-  const plain = t => { const x = String(t == null ? '' : t).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').trim(); return x.length > 60 ? x.slice(0, 59) + '…' : x; };
+  const plain = t => { const x = String(t == null ? '' : t).replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2069\ufeff]/g, ' ').trim(); return x.length > 60 ? x.slice(0, 59) + '…' : x; };
 
   // Copy / move inside one vault. Folders are just name prefixes, so a folder is every file under "dir/".
   // dest may be an existing folder (or end in "/"), in which case the file keeps its base name.
@@ -156,14 +156,14 @@
       async function signFile(v, name) {
         const k = await sig.keys();
         if (!k.me) return K.ui.alert('Signatures use the Messenger identity in your home vault, so your contacts can check them against the digits they already know. Open Messenger in your home vault and create your identity first.', 'No identity yet');
-        if (!(await K.ui.confirm(`Sign “${K.base(name)}” as ${k.me.name}?\n\nThis writes “${K.base(name)}${SIG_EXT}” beside it. Give both files together: anyone who has you as a Messenger contact can then check that the file comes from you and was not changed. Signing again replaces the signature.`, { title: 'Sign file', ok: 'Sign' }))) return;
+        if (!(await K.ui.confirm(`Sign “${plain(K.base(name))}” as ${plain(k.me.name)} (identity in the vault “${plain(K.mount.label(k.home))}”)?\n\nThis writes “${plain(K.base(name))}${SIG_EXT}” beside it. Give both files together: anyone who has you as a Messenger contact can then check that the file comes from you and was not changed. Signing again replaces the signature.`, { title: 'Sign file', ok: 'Sign' }))) return;
         await v.put(name + SIG_EXT, K.utf8(await sig.sign((await v.get(name)).bytes, name, k.me)), 'text/plain');
         K.ui.toast('Signed. Save the vault to keep the signature.', 'ok');
       }
       async function checkSig(v, name) {
         const target = name.endsWith(SIG_EXT) ? name.slice(0, -SIG_EXT.length) : name, sname = target + SIG_EXT;
-        if (!v.has(sname)) return K.ui.alert(`There is no signature “${K.base(sname)}” beside this file.`, 'Check signature');
-        if (!v.has(target)) return K.ui.alert(`The file “${K.base(target)}” that this signature is for is not in this folder. Put the signed file beside its signature, with the same name.`, 'Check signature');
+        if (!v.has(sname)) return K.ui.alert(`There is no signature “${plain(K.base(sname))}” beside this file.`, 'Check signature');
+        if (!v.has(target)) return K.ui.alert(`The file “${plain(K.base(target))}” that this signature is for is not in this folder. Put the signed file beside its signature, with the same name.`, 'Check signature');
         const r = await sig.verify((await v.get(target)).bytes, K.unutf8((await v.get(sname)).bytes)), lines = [];
         let cls = 'bad', title = 'Signature NOT valid';
         if (r.ok) {
@@ -176,7 +176,7 @@
           else { cls = 'warn'; title = 'Signed by a key you do not know'; lines.push(`The file has not been changed since it was signed, but the key is not one of your Messenger contacts. The name “${plain(r.by)}” in the signature is only a claim: anyone can make a key with any name. Do not act on it unless you can check these digits with the person.`); }
           if (!k.home) lines.push('No vault is trusted for signatures at the moment: unlock the vault you unlocked first, or make your own vault the home vault (desktop menu), and check again.');
           if (other) lines.push(`The vault “${plain(K.mount.label(other.vault))}” lists this key as “${plain(other.name)}”${other.verified ? ' with checked digits' : ''}. Only the contacts in the trusted vault${k.home ? ' “' + plain(K.mount.label(k.home)) + '”' : ''} count, because any vault can list any key.`);
-          if (r.name !== K.base(target)) lines.push(`It was signed under the name “${plain(r.name)}”; this file is now called “${K.base(target)}”.`);
+          if (r.name !== K.base(target)) { if (cls === 'ok') { cls = 'warn'; title += ' (renamed)'; } lines.push(`It was signed under the name “${plain(r.name)}”; this file is now called “${plain(K.base(target))}”. The name may be part of what was meant: check it.`); }
         } else lines.push(r.why);
         if (r.edPk) lines.push('', 'Signed: ' + plain(r.signed) + ' (by the signer\'s clock)', 'Name in the signature: ' + plain(r.by), 'Digits: ' + r.fp);
         await K.ui.modal({ title, content: h('div', { class: cls, style: { whiteSpace: 'pre-wrap' } }, lines.join('\n')) });
