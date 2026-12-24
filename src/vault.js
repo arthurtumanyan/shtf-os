@@ -9,6 +9,16 @@
 //   AES-256-GCM; AAD = seq|prev|role ('M' meta, 'D' data)
 //   Nothing is ever rewritten: edits and deletes are new records (full version history).
 //
+//   Repair data: every save made while the vault is unlocked ends the file with one more record, shaped like any other
+//   (so older builds open the file and see a deleted file ".shtf-repair-data"), whose data field holds, in the clear,
+//   Reed-Solomon parity of all the bytes before it in 512-byte sectors, plus a CRC-32 of every sector. When sectors are
+//   lost (zeroed by a disk-imaging tool, or changed), load() rebuilds them before reading the file and drops the record.
+//   The parity is computed from ciphertext only, so it tells nobody anything the file does not already show, and a
+//   rebuilt file is still checked by the hash chain and the AES-GCM tags like any other.
+//     data field: ivD = "SHTF-PARITY1" | desc | crcs | zero pad to a sector | parity sectors | crcs | desc
+//     desc (36 B): "SHTFPAR1" | u32 file length | u32 P (bytes protected) | u16 G | u16 m | u32 crcs A | u32 parity | u32 crcs B | u32 CRC-32 of the first 32 bytes
+//     N = ceil(P / 512) sectors, sector i in group i mod G; each group has m parity sectors (parity j of group g is
+//     sector j*G + g of the parity area), so a run of up to G*m lost sectors is still repairable.
 // Several vaults can be MOUNTED at once (K.vaults). One is "active" (default target of new windows).
 (() => {
   const K = SHTF, { h, cat, sha256, hex, utf8, unutf8, b64, unb64 } = K;
@@ -80,6 +90,63 @@ Tip: keep a second copy of this vault + this OS file on media that is not always
     if (hdr.kdf !== 'PBKDF2-SHA256' || !hdr.salt || !hdr.check || !hdr.check.iv || !hdr.check.ct) throw new Error('Vault header is incomplete or damaged.');
     return { hdr, hdrBytes, start: 12 + hlen };
   }
+  // ---------- repair data: Reed-Solomon erasure code over GF(2^8) (polynomial 0x11d), Cauchy matrix ----------
+  const SECTOR = 512, DESC = 36, PAR_IV = utf8('SHTF-PARITY1'), PAR_MAGIC = utf8('SHTFPAR1');
+  const GEXP = new Uint8Array(512), GLOG = new Uint8Array(256);
+  for (let i = 0, x = 1; i < 255; i++) { GEXP[i] = GEXP[i + 255] = x; GLOG[x] = i; x <<= 1; if (x & 256) x ^= 0x11d; }
+  const gmul = (a, b) => a && b ? GEXP[GLOG[a] + GLOG[b]] : 0;
+  const ginv = a => GEXP[255 - GLOG[a]];
+  // parity row j, data column c: 1 / (x_j + y_c) with x_j = 255 - j, y_c = c; all x and y differ while k + m <= 256, so
+  // every square block of the matrix is invertible and any m lost sectors of a group can be rebuilt
+  const cauchy = (j, c) => ginv((255 - j) ^ c);
+  const mac = (dst, src, c) => { const t = GEXP.subarray(GLOG[c]); for (let i = 0; i < src.length; i++) if (src[i]) dst[i] ^= t[GLOG[src[i]]]; };   // dst += c * src
+  // about 8 % extra: groups of at most 200 sectors, one parity sector per 12 data sectors, at least 2
+  const parLayout = P => { const n = Math.ceil(P / SECTOR), g = Math.max(1, Math.ceil(n / 200)); return { n, g, m: Math.max(2, Math.ceil(Math.ceil(n / g) / 12)) }; };
+  const sector = (b, P, i) => b.subarray(i * SECTOR, Math.min(P, (i + 1) * SECTOR));
+  function encodeParity(b, P) {
+    const { n, g, m } = parLayout(P), par = new Uint8Array(g * m * SECTOR);
+    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) mac(par.subarray((j * g + i % g) * SECTOR, (j * g + i % g + 1) * SECTOR), sector(b, P, i), cauchy(j, Math.floor(i / g)));
+    return { n, g, m, par };
+  }
+  const readDesc = (b, o) => {
+    if (o < 0 || o + DESC > b.length || !eq(b.subarray(o, o + 8), PAR_MAGIC) || K.lib.crc32(b.subarray(o, o + 32)) !== rd32(b, o + 32)) return null;
+    const dv = new DataView(b.buffer, b.byteOffset + o, DESC);
+    return { total: dv.getUint32(8), P: dv.getUint32(12), g: dv.getUint16(16), m: dv.getUint16(18), crcA: dv.getUint32(20), par: dv.getUint32(24), crcB: dv.getUint32(28) };
+  };
+  // Returns { bytes } to read: the file without its repair record, with lost sectors rebuilt when possible.
+  // fixed: sectors rebuilt; note: why repair was impossible (bytes is then the file as it was).
+  function repairBytes(b) {
+    let d = readDesc(b, b.length - DESC);
+    for (let o = b.length - DESC - 1; (!d || d.total !== b.length) && o >= 0; o--) if (b[o] === 0x53 && b[o + 1] === 0x48) d = readDesc(b, o);   // last sector lost: find the first copy
+    if (!d || d.total !== b.length) return { bytes: b, fixed: 0 };                     // no repair data, or it belongs to an older, longer file
+    const { n, g, m } = parLayout(d.P), T = n + g * m;
+    if (g !== d.g || m !== d.m || d.crcA + 4 * T > d.par || d.par + g * m * SECTOR + 4 * T > b.length || d.crcB < d.par) return { bytes: b, fixed: 0 };
+    const sum = (i, blk) => { const c = K.lib.crc32(blk); return c === rd32(b, d.crcA + 4 * i) || c === rd32(b, d.crcB + 4 * i); };
+    const parSec = k => b.subarray(d.par + k * SECTOR, d.par + (k + 1) * SECTOR);
+    const lost = []; for (let i = 0; i < n; i++) if (!sum(i, sector(b, d.P, i))) lost.push(i);
+    if (!lost.length) return { bytes: b.subarray(0, d.P), fixed: 0 };
+    const out = b.slice(0, d.P), full = i => { const s = new Uint8Array(SECTOR); s.set(sector(out, d.P, i)); return s; };
+    for (let grp = 0; grp < g; grp++) {
+      const E = lost.filter(i => i % g === grp); if (!E.length) continue;
+      const rows = []; for (let j = 0; j < m && rows.length < E.length; j++) if (sum(n + j * g + grp, parSec(j * g + grp))) rows.push(j);
+      if (rows.length < E.length) return { bytes: b, fixed: 0, note: `The repair data cannot fix this file: ${lost.length} damaged sector(s), ${E.length} in one group, which can lose at most ${rows.length} with the parity that survives.` };
+      const cols = E.map(i => Math.floor(i / g)), e = E.length;
+      // syndromes: parity minus the intact sectors' share, leaving A * lost = s with A[r][c] = cauchy(rows[r], cols[c])
+      const syn = rows.map(j => { const s = parSec(j * g + grp).slice(); for (let i = grp; i < n; i += g) if (!E.includes(i)) mac(s, full(i), cauchy(j, Math.floor(i / g))); return s; });
+      const A = rows.map(j => cols.map(c => cauchy(j, c))), inv = rows.map((_, r) => cols.map((_, c) => r === c ? 1 : 0));
+      for (let c = 0; c < e; c++) {                                                // Gauss-Jordan; a Cauchy block is never singular
+        const p = ginv(A[c][c]); for (let k = 0; k < e; k++) { A[c][k] = gmul(A[c][k], p); inv[c][k] = gmul(inv[c][k], p); }
+        for (let r = 0; r < e; r++) if (r !== c && A[r][c]) { const f = A[r][c]; for (let k = 0; k < e; k++) { A[r][k] ^= gmul(f, A[c][k]); inv[r][k] ^= gmul(f, inv[c][k]); } }
+      }
+      E.forEach((i, c) => {
+        const s = new Uint8Array(SECTOR); for (let r = 0; r < e; r++) if (inv[c][r]) mac(s, syn[r], inv[c][r]);
+        const len = Math.min(SECTOR, d.P - i * SECTOR); out.set(s.subarray(0, len), i * SECTOR);
+      });
+      if (!E.every(i => sum(i, sector(out, d.P, i)))) return { bytes: b, fixed: 0, note: 'The repair data did not rebuild the damaged sectors correctly.' };
+    }
+    return { bytes: out, fixed: lost.length };
+  }
+
   function parseRec(r) {
     const seq = rd32(r, 0), prev = r.subarray(4, 36), ivM = r.subarray(36, 48), mlen = rd32(r, 48);
     return { seq, prev, ivM, metaCt: r.subarray(52, 52 + mlen), ivD: r.subarray(52 + mlen, 64 + mlen), dataCt: r.subarray(64 + mlen) };
@@ -111,6 +178,7 @@ Tip: keep a second copy of this vault + this OS file on media that is not always
         if (!r) { off = bytes.length; break; }
       } else if (r.p.seq > next) lost.push({ from: off, to: off, seqs: [next, r.p.seq - 1] });
       const { p, meta } = r;
+      if (meta.op === 'del' && meta.name === '.shtf-repair-data') { next = p.seq + 1; off = r.end; continue; }   // repair data, not a file
       let data = null;
       try { data = await unseal(key, p.ivD, p.dataCt, aad(p.seq, p.prev, 68)); } catch { /* reported below */ }
       if (data && (meta.op !== 'put' || hex(await sha256(data)) === meta.sha)) good.push({ seq: p.seq, meta, data });
@@ -144,7 +212,13 @@ Tip: keep a second copy of this vault + this OS file on media that is not always
     };
 
     V.load = async (bytes, name, handle) => {
-      bytes = new Uint8Array(bytes);
+      const rp = repairBytes(new Uint8Array(bytes));
+      try { await parseFile(rp.bytes, name, rp.fixed ? null : handle); } catch (e) { if (rp.note) e.message += '\n\n' + rp.note; throw e; }
+      // a repaired file is still damaged on disk: Save then asks where to write (or downloads) instead of overwriting it
+      V.repaired = rp.fixed; if (rp.fixed) V.dirty = true;
+      emit();
+    };
+    const parseFile = async (bytes, name, handle) => {
       const { hdr, hdrBytes, start } = readHeader(bytes);
       let off = start, expected = await sha256(hdrBytes);
       const hdrHash = hex(expected), recs = [];
@@ -160,7 +234,6 @@ Tip: keep a second copy of this vault + this OS file on media that is not always
         recs.push({ bytes: rb, seq, prev: rb.subarray(4, 36), hash: expected, meta: null });
       }
       Object.assign(V, { hdr, hdrBytes, _hdrHash: hdrHash, recs, key: null, state: 'locked', name: name || 'vault.shtfvault', handle: handle || null, dirty: false });
-      emit();
     };
     // A damaged file opened as a new, unsaved vault: unlocking it keeps the records that authenticate
     // and re-chains them. It has no file handle, so Save can never write over the damaged original.
@@ -256,15 +329,31 @@ Tip: keep a second copy of this vault + this OS file on media that is not always
       for (const r of V.recs) parts.push(u32(r.bytes.length), r.bytes);
       return new Blob(parts, { type: 'application/octet-stream' });
     };
+    // The file as saved: the records, then the repair record (needs the key for its metadata, so a locked vault is
+    // written without one; the next save while unlocked adds it again).
+    V.fileBlob = async () => {
+      const blob = V.toBlob(); if (!V.key) return blob;
+      const b = new Uint8Array(await blob.arrayBuffer()), P = b.length, seq = V.recs.length;
+      const prev = seq ? V.recs[seq - 1].hash : unb64(hexToB64(V._hdrHash));
+      const eM = await seal(V.key, utf8(JSON.stringify({ op: 'del', name: '.shtf-repair-data', mtime: K.time.now() })), aad(seq, prev, 77));
+      const { n, g, m, par } = encodeParity(b, P), T = n + g * m, crcs = new Uint8Array(4 * T), dv = new DataView(crcs.buffer);
+      for (let i = 0; i < n; i++) dv.setUint32(4 * i, K.lib.crc32(sector(b, P, i)));
+      for (let k = 0; k < g * m; k++) dv.setUint32(4 * (n + k), K.lib.crc32(par.subarray(k * SECTOR, (k + 1) * SECTOR)));
+      const start = P + 4 + 64 + eM.ct.length, crcA = start + DESC, parAt = Math.ceil((crcA + 4 * T) / SECTOR) * SECTOR, crcB = parAt + par.length, total = crcB + 4 * T + DESC;
+      const desc = new Uint8Array(DESC), dd = new DataView(desc.buffer);
+      desc.set(PAR_MAGIC); dd.setUint32(8, total); dd.setUint32(12, P); dd.setUint16(16, g); dd.setUint16(18, m); dd.setUint32(20, crcA); dd.setUint32(24, parAt); dd.setUint32(28, crcB); dd.setUint32(32, K.lib.crc32(desc.subarray(0, 32)));
+      const rec = cat(u32(seq), prev, eM.iv, u32(eM.ct.length), eM.ct, PAR_IV, desc, crcs, new Uint8Array(parAt - crcA - 4 * T), par, crcs, desc);
+      return new Blob([b, u32(rec.length), rec], { type: 'application/octet-stream' });
+    };
     // A fresh vault file (same passphrase) holding only the newest version of each file.
     V.compact = async () => {
       const nv = makeVault();
       Object.assign(nv, { hdr: V.hdr, hdrBytes: V.hdrBytes, _hdrHash: V._hdrHash, key: V.key, state: 'open', recs: [], name: V.name });
       for (const f of V.list()) { const d = await V.get(f.name); await nv.put(f.name, d.bytes, f.mime, { mtime: f.mtime }); }
-      return { blob: nv.toBlob(), kept: nv.recs.length, dropped: V.recs.length - nv.recs.length, head: nv.head() };
+      return { blob: await nv.fileBlob(), kept: nv.recs.length, dropped: V.recs.length - nv.recs.length, head: nv.head() };
     };
     V.save = async (o = {}) => {
-      const blob = V.toBlob(), fname = V.name || 'vault.shtfvault';
+      const blob = await V.fileBlob(), fname = V.name || 'vault.shtfvault';
       try {
         if (V.handle) {
           let ok = (await V.handle.queryPermission({ mode: 'readwrite' })) === 'granted';
@@ -287,7 +376,8 @@ Tip: keep a second copy of this vault + this OS file on media that is not always
       for (const r of V.recs) {
         if (!eq(r.prev, expected)) errs.push('chain break at ' + r.seq);
         expected = await sha256(r.bytes);
-        try { await decMeta(r); await decData(r); } catch { errs.push('authentication failed at record ' + r.seq); }
+        // a repair record left inside the chain (an older build added records after it) holds parity, not ciphertext
+        try { await decMeta(r); if (!eq(parseRec(r.bytes).ivD, PAR_IV)) await decData(r); } catch { errs.push('authentication failed at record ' + r.seq); }
       }
       return { ok: !errs.length, records: V.recs.length, errors: errs, head: V.head() };
     };
@@ -510,6 +600,7 @@ Tip: keep a second copy of this vault + this OS file on media that is not always
     const dup = K.vaults.find(x => x.hdr && x.hdr.id === v.hdr.id && x.recs.length === v.recs.length);
     if (dup) { K.mount.setActive(dup); K.ui.toast('That vault is already mounted'); return dup; }
     K.mount.add(v);
+    if (v.repaired) await K.ui.alert(`${v.repaired} damaged sector${v.repaired === 1 ? ' was' : 's were'} rebuilt from the repair data saved in this vault. The file on the disk is still damaged, so Save writes a new file instead of overwriting it. Save to good media as soon as the vault is unlocked.`, 'Vault repaired');
     if (!(await unlockLoop(v))) return v;     // stays mounted but locked
     K.ui.toast(`Mounted “${K.mount.label(v)}”`, 'ok'); return v;
   }
