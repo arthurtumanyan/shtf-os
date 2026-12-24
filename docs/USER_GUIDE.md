@@ -103,7 +103,7 @@ If you forgot the passphrase, use a recovery key (section 5.6).
 | Compact | Make a copy that keeps only the newest version of each file |
 | Lock | Lock the vault and clear its key from memory |
 
-With a file selected, the buttons above the list act on it: Open, Open with…, Hex, Download, History, **Copy to…** (another mounted vault), **Move…** and **Copy…** (a folder in this vault), Rename and Delete.
+With a file selected, the buttons above the list act on it: Open, Open with…, Hex, Download, **Sign** and **Check signature** (5.13), History, **Copy to…** (another mounted vault), **Move…** and **Copy…** (a folder in this vault), Rename and Delete.
 
 The status bar shows the file name, number of files, whether there are unsaved changes, and the **head** of the hash chain. Write down the head value after each important save: if an old copy of the vault is ever swapped in, the head will not match.
 
@@ -163,7 +163,21 @@ A changed or missing byte anywhere in a vault file (a bad floppy sector, a faili
 3. A report lists what was lost: records with damaged contents by file name, unreadable records by number and byte range. A lost record may have held a newer version of a file (you then see the older one) or a deletion (the file is back); the report says so.
 4. The copy is a new, unsaved vault named `<name>-recovered`. It has no link to the damaged file, so **Save** asks where to write it and can never overwrite the original. Write down its new chain head.
 
-Keep the damaged file until you have checked the recovered copy. A damaged header cannot be recovered, because it holds the key-derivation salt; use a backup copy.
+Keep the damaged file until you have checked the recovered copy. Damage that the repair data can fix (5.5) is rebuilt when the vault is opened and never reaches this point. A damaged header that the repair data cannot rebuild cannot be recovered, because it holds the key-derivation salt; use a backup copy.
+
+### 5.13 Signing files (notices and packs)
+
+In a crisis a false notice about water, routes or meeting points does real harm. A signed file shows who it comes from and that nobody has changed it since.
+
+- **Sign:** select any file (a notice, a checklist, a `.tar.gz` pack) and press **Sign**. It writes `<name>.shtfsig` beside the file. The signature uses your Messenger identity, so create one in Messenger first. Give the file and its `.shtfsig` together, by USB stick, mail, Messenger or any other way.
+- **Check signature:** put the file and its `.shtfsig` in the same folder of a vault, select either one and press **Check signature**. The answer is one of:
+  - **Signed by you**, or **Signed by** a contact whose digits you checked in Messenger: the file comes from them and was not changed.
+  - **Signed by** a contact whose digits you have **not** checked: the key is in your contacts, but you cannot be sure it is theirs until you compare digits.
+  - **Signed by a key you do not know:** the file was not changed since it was signed, but anyone can make a key with any name. The name in the signature is only a claim.
+  - **NOT valid:** the file or the signature was changed, or the signature is for another file. Do not act on it.
+- The signature covers the file's exact bytes, its name, the time on the signer's clock and the signer's name. A renamed file still checks, and the name it was signed under is shown. Line endings in the `.shtfsig` itself may change (for example by mail); line endings in the signed file may not.
+- The `.shtfsig` is a short text file: Ed25519 (the same key Messenger uses to sign your identity code) over the file's SHA-256. Its format is described at the top of `src/apps/files.js`, so it can be checked with other tools.
+- A signature proves who signed, not that what they wrote is true. It cannot be taken back: if your vault (and so your identity) is lost or stolen, tell your contacts so they stop trusting that key.
 
 
 ## 6. The apps
