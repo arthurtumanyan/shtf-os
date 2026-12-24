@@ -120,7 +120,8 @@ Tip: keep a second copy of this vault + this OS file on media that is not always
     for (let o = b.length - DESC - 1; (!d || d.total !== b.length) && o >= 0; o--) if (b[o] === 0x53 && b[o + 1] === 0x48) d = readDesc(b, o);   // last sector lost: find the first copy
     if (!d || d.total !== b.length) return { bytes: b, fixed: 0 };                     // no repair data, or it belongs to an older, longer file
     const { n, g, m } = parLayout(d.P), T = n + g * m;
-    if (g !== d.g || m !== d.m || d.crcA + 4 * T > d.par || d.par + g * m * SECTOR + 4 * T > b.length || d.crcB < d.par) return { bytes: b, fixed: 0 };
+    // the descriptor is not authenticated: every offset in it must lie inside the file and in its own place
+    if (g !== d.g || m !== d.m || d.P < 16 || d.P + 104 > d.crcA || d.crcA + 4 * T > d.par || d.par + g * m * SECTOR + 4 * T > b.length || d.crcB < d.par || d.crcB + 4 * T + DESC > b.length) return { bytes: b, fixed: 0 };
     const sum = (i, blk) => { const c = K.lib.crc32(blk); return c === rd32(b, d.crcA + 4 * i) || c === rd32(b, d.crcB + 4 * i); };
     const parSec = k => b.subarray(d.par + k * SECTOR, d.par + (k + 1) * SECTOR);
     const lost = []; for (let i = 0; i < n; i++) if (!sum(i, sector(b, d.P, i))) lost.push(i);
@@ -147,6 +148,7 @@ Tip: keep a second copy of this vault + this OS file on media that is not always
     return { bytes: out, fixed: lost.length };
   }
 
+  const isRepairMeta = m => !!m && m.op === 'del' && m.name === '.shtf-repair-data';
   function parseRec(r) {
     const seq = rd32(r, 0), prev = r.subarray(4, 36), ivM = r.subarray(36, 48), mlen = rd32(r, 48);
     return { seq, prev, ivM, metaCt: r.subarray(52, 52 + mlen), ivD: r.subarray(52 + mlen, 64 + mlen), dataCt: r.subarray(64 + mlen) };
@@ -157,20 +159,23 @@ Tip: keep a second copy of this vault + this OS file on media that is not always
   // damage around it. Where a record does not pass (or its length field is damaged), scan forward
   // for the next record that does. Returns the good records in order and what was lost.
   async function salvage(bytes, start, key) {
-    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.length), good = [], lost = [];
-    let off = start, next = 0;
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.length), good = [], lost = [], unlinked = [];
+    const MAX_META = 65536, MAX_MISSES = 4096;   // metadata is a short JSON; a crafted file must not make the scan copy or decrypt megabytes per offset
+    let off = start, next = 0, misses = 0, tried = 0;
+    let lastHash = await sha256(bytes.subarray(12, start)), lastSeq = -1;   // the header hash, as the first record's prev
     const metaAt = async o => {
-      const rl = dv.getUint32(o);
-      if (rl < 64 || o + 4 + rl > bytes.length) return null;
-      const rb = bytes.slice(o + 4, o + 4 + rl), p = parseRec(rb);
-      if (p.seq < next || rd32(rb, 48) > rl - 64) return null;
-      try { return { p, end: o + 4 + rl, meta: JSON.parse(unutf8(await unseal(key, p.ivM, p.metaCt, aad(p.seq, p.prev, 77)))) }; } catch { return null; }
+      if (o + 56 > bytes.length) return null;   // length, seq and the metadata length must be readable
+      const rl = dv.getUint32(o), seq = dv.getUint32(o + 4), mlen = dv.getUint32(o + 4 + 48);
+      if (rl < 64 || o + 4 + rl > bytes.length || seq < next || mlen > rl - 64 || mlen > MAX_META) return null;   // cheap checks before any copy
+      if (++tried % 256 === 0) await new Promise(r => setTimeout(r, 0));   // keep the page responsive during a long scan
+      const rb = bytes.subarray(o + 4, o + 4 + rl), p = parseRec(rb);
+      try { return { p, rb, end: o + 4 + rl, meta: JSON.parse(unutf8(await unseal(key, p.ivM, p.metaCt, aad(p.seq, p.prev, 77)))) }; } catch { misses++; return null; }
     };
     while (off + 4 <= bytes.length) {
       let r = await metaAt(off);
       if (!r) {
         let o = off + 1;
-        for (; o + 68 <= bytes.length; o++) {
+        for (; o + 68 <= bytes.length && misses < MAX_MISSES; o++) {
           const s = dv.getUint32(o + 4);
           if (s >= next && s - next < 0x10000 && (r = await metaAt(o))) break;
         }
@@ -178,7 +183,10 @@ Tip: keep a second copy of this vault + this OS file on media that is not always
         if (!r) { off = bytes.length; break; }
       } else if (r.p.seq > next) lost.push({ from: off, to: off, seqs: [next, r.p.seq - 1] });
       const { p, meta } = r;
-      if (meta.op === 'del' && meta.name === '.shtf-repair-data') { next = p.seq + 1; off = r.end; continue; }   // repair data, not a file
+      // a record right after the last one kept must name that record's hash; otherwise it comes from another copy of the vault
+      if (p.seq === lastSeq + 1 && !eq(p.prev, lastHash)) unlinked.push(p.seq);
+      lastSeq = p.seq; lastHash = await sha256(r.rb);
+      if (isRepairMeta(meta)) { next = p.seq + 1; off = r.end; continue; }   // repair data, not a file
       let data = null;
       try { data = await unseal(key, p.ivD, p.dataCt, aad(p.seq, p.prev, 68)); } catch { /* reported below */ }
       if (data && (meta.op !== 'put' || hex(await sha256(data)) === meta.sha)) good.push({ seq: p.seq, meta, data });
@@ -187,7 +195,7 @@ Tip: keep a second copy of this vault + this OS file on media that is not always
     }
     if (off < bytes.length) lost.push({ from: off, to: bytes.length, seqs: [next, null] });
     for (const x of lost) if (x.name != null) x.superseded = good.some(g => g.seq > x.seqs[0] && g.meta.name === x.name);
-    return { good, lost };
+    return { good, lost, unlinked };
   }
 
   // ====================================================================== one vault
@@ -212,7 +220,8 @@ Tip: keep a second copy of this vault + this OS file on media that is not always
     };
 
     V.load = async (bytes, name, handle) => {
-      const rp = repairBytes(new Uint8Array(bytes));
+      const u = new Uint8Array(bytes); let rp;
+      try { rp = repairBytes(u); } catch (e) { rp = { bytes: u, fixed: 0 }; }   // unusable repair data: read the file as it is
       try { await parseFile(rp.bytes, name, rp.fixed ? null : handle); } catch (e) { if (rp.note) e.message += '\n\n' + rp.note; throw e; }
       // a repaired file is still damaged on disk: Save then asks where to write (or downloads) instead of overwriting it
       V.repaired = rp.fixed; if (rp.fixed) V.dirty = true;
@@ -250,7 +259,7 @@ Tip: keep a second copy of this vault + this OS file on media that is not always
         const { bytes, start } = V._salvage, r = await salvage(bytes, start, key);
         V.state = 'open';
         for (const g of r.good) await append(g.meta, g.data);
-        V._salvage = null; V.recovery = { kept: r.good.length, lost: r.lost };
+        V._salvage = null; V.recovery = { kept: r.good.length, lost: r.lost, unlinked: r.unlinked };
         emit(); return;
       }
       for (const r of V.recs) {
@@ -376,8 +385,9 @@ Tip: keep a second copy of this vault + this OS file on media that is not always
       for (const r of V.recs) {
         if (!eq(r.prev, expected)) errs.push('chain break at ' + r.seq);
         expected = await sha256(r.bytes);
-        // a repair record left inside the chain (an older build added records after it) holds parity, not ciphertext
-        try { await decMeta(r); if (!eq(parseRec(r.bytes).ivD, PAR_IV)) await decData(r); } catch { errs.push('authentication failed at record ' + r.seq); }
+        // a repair record left inside the chain (an older build added records after it) holds parity, not ciphertext;
+        // it is recognised by its authenticated metadata, never by the ivD bytes, which no tag covers
+        try { await decMeta(r); if (!isRepairMeta(r.meta)) await decData(r); } catch { errs.push('authentication failed at record ' + r.seq); }
       }
       return { ok: !errs.length, records: V.recs.length, errors: errs, head: V.head() };
     };
@@ -569,10 +579,11 @@ Tip: keep a second copy of this vault + this OS file on media that is not always
     }
     const unknown = r.lost.some(x => x.name == null && (x.seqs[1] == null || x.seqs[1] >= x.seqs[0]));
     await K.ui.modal({
-      title: r.lost.length ? 'Recovered copy opened, with losses' : 'Recovered copy opened', width: 560,
+      title: r.lost.length || r.unlinked.length ? 'Recovered copy opened, with losses' : 'Recovered copy opened', width: 560,
       content: h('div', { style: { whiteSpace: 'pre-wrap' } }, [
         `“${K.mount.label(v)}” holds ${r.kept} record${r.kept === 1 ? '' : 's'} that passed the authentication check, and ${files.size} file${files.size === 1 ? '' : 's'}.`,
         ...(lines.length ? ['', 'Lost:', ...lines] : []),
+        ...(r.unlinked.length ? ['', 'Not linked to the record before:', ...r.unlinked.map(n => `• Record ${n} does not follow record ${n - 1}: it may come from another copy of this vault. It is kept; check that file.`)] : []),
         ...(unknown ? ['', 'A record that could not be read may have held a newer version of a file (you now see an older one) or a deletion (the file is back).'] : []),
         '', 'The damaged file was not changed. Save this copy to a NEW file, check it, and then write down its chain head:', v.head()].join('\n')),
       buttons: [{ label: 'OK', value: true, primary: true }],

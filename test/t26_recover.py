@@ -190,6 +190,30 @@ async def main():
         chk('intact vault: opens normally, no copy, not dirty', st == ['base.shtfvault', 'open', False, 9], st)
         chk('no page errors (intact case)', not errs, errs)
         await pg.close()
+        # ---- a record from another copy of the vault is reported, not silently chained in
+        pg, errs = await page(b)
+        r = await pg.evaluate("""async (pw) => { const K = __K, F = K.vaultFlows, t = s => K.utf8(s);
+          await K.vault.create(pw, 'h.shtfvault'); const A = K.mount.active(); await A.put('a.txt', t('alpha')); await A.put('b.txt', t('bravo'));
+          const snap = new Uint8Array(await A.toBlob().arrayBuffer());
+          await A.put('x.txt', t('history one')); const one = new Uint8Array(await A.toBlob().arrayBuffer());
+          const B = F.makeVault(); await B.load(snap, 'h2.shtfvault'); await B.unlock(pw); await B.put('y.txt', t('history two')); await B.put('z.txt', t('two again'));
+          const two = new Uint8Array(await B.toBlob().arrayBuffer());
+          const recs = u => { const dv = new DataView(u.buffer), out = []; let o = 12 + dv.getUint32(8); while (o < u.length) { const l = dv.getUint32(o); out.push([o, o + 4 + l]); o += 4 + l; } return out; };
+          const r1 = recs(one), r2 = recs(two), spliced = new Uint8Array([...one.subarray(0, r1[r1.length - 1][1]), ...two.subarray(r2[r2.length - 1][0])]);
+          const C = F.makeVault(); let dmg = false; try { await C.load(spliced, 's.shtfvault'); } catch (e) { dmg = !!e.damaged; }
+          const D = F.makeVault(); await D.loadDamaged(spliced, 's.shtfvault'); await D.unlock(pw);
+          return { dmg, n1: r1.length, unlinked: D.recovery.unlinked, files: D.list().map(f => f.name).sort() }; }""", PW)
+        chk('spliced copy: refused by the strict check, marked as damage', r['dmg'], r)
+        chk('spliced copy: the record from the other copy is reported as not linked', r['unlinked'] == [r['n1']], r)
+        # ---- a crafted file cannot make the recovery scan copy or decrypt megabytes at every offset
+        r = await pg.evaluate("""async (pw) => { const K = __K, F = K.vaultFlows;
+          await K.vault.create(pw, 'd.shtfvault', { seed: false }); const u = new Uint8Array(await K.mount.active().toBlob().arrayBuffer());
+          const start = 12 + new DataView(u.buffer).getUint32(8), pat = new Uint8Array(2 << 20);
+          for (let i = 0; i < pat.length; i += 8) { pat[i + 1] = 0x10; }   // every 8 bytes: length 1 MiB, sequence 0, metadata length 0
+          const bytes = new Uint8Array([...u.subarray(0, start), ...pat]), D = F.makeVault(); await D.loadDamaged(bytes, 'd.shtfvault');
+          const t0 = performance.now(); await D.unlock(pw); return { ms: performance.now() - t0, kept: D.recovery.kept, lost: D.recovery.lost.length }; }""", PW)
+        chk(f'crafted file: the recovery scan stays bounded ({r["ms"]:.0f} ms), everything after the header reported lost', r['ms'] < 20000 and r['kept'] == 0 and r['lost'] >= 1, r)
+        chk('no page errors (splice and crafted scan)', not errs, errs)
         await b.close()
     print(f'{len(OK)} passed, {len(BAD)} failed')
 
