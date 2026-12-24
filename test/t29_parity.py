@@ -76,6 +76,14 @@ async def main():
         over = damage([(20 * S, (20 + g * m + 1) * S)])
         o = await pg.evaluate(OPEN, [base64.b64encode(over).decode(), PW])
         chk('too much damage: refused as before, and the message says why repair was impossible', 'err' in o and 'repair data cannot fix' in o['err'] and f'at most {m}' in o['err'], o)
+        # beyond repair, the recovered copy still works and does not list the repair data as a lost file
+        r = await pg.evaluate("""async ([b, pw]) => { const K = __K, w = K.vaultFlows.makeVault(); let dmg = false;
+          try { await w.load(K.unb64(b), 'x.shtfvault', { kind: 'file' }); } catch (e) { dmg = !!e.damaged; }
+          const c = K.vaultFlows.makeVault(); await c.loadDamaged(K.unb64(b), 'x.shtfvault'); await c.unlock(pw);
+          return { dmg, kept: c.recovery.kept, lost: c.recovery.lost.map(x => x.name == null ? null : x.name), files: c.list().map(f => f.name) }; }""", [base64.b64encode(over).decode(), PW])
+        chk('too much damage: still marked as damage, so the recovered copy is offered', r['dmg'], r)
+        chk('recovered copy of a file with repair data: the repair record is not reported as a lost file', '.shtf-repair-data' not in r['lost'] and '.shtf-repair-data' not in r['files'], r)
+        chk('recovered copy keeps the records outside the damage', 'a.txt' in r['files'] and 'notes.txt' in r['files'], r)
         o = await pg.evaluate(OPEN, [base64.b64encode(full[:-1000]).decode(), PW])
         chk('cut-off file: no repair is attempted (the repair data belongs to a longer file)', 'err' in o and 'truncated' in o['err'] and 'repair data' not in o['err'], o)
 
