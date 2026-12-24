@@ -104,7 +104,7 @@
           h('div', { class: 'mono warn', style: { wordBreak: 'break-all' } }, K.grp(r.head.slice(0, 32)))) });
       }
       async function compact(v) {
-        const before = v.toBlob().size, r = await v.compact();
+        const before = (await v.fileBlob()).size, r = await v.compact();
         const ok = await K.ui.confirm(`Create a compact copy of “${v.label()}”?\n\nKeeps only the newest version of each file: ${r.dropped} older record(s) dropped, ${K.fmtSize(before)} → ${K.fmtSize(r.blob.size)}. Same passphrase. The original stays untouched and keeps its full history. The copy has a NEW head fingerprint (${K.grp(r.head.slice(0, 16))}…).`, { title: 'Compact copy', ok: 'Download copy' });
         if (ok) K.download(v.label() + '-compact.shtfvault', r.blob);
       }

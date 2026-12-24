@@ -44,6 +44,7 @@ Firefox 113 or Safari 16.4 or later; use the unpacked build for older browsers.
     python3 test/t26_recover.py # damaged vault files: recovered copy keeps every record that authenticates
     python3 test/t27_grids.py # UTM, MGRS, SK-42 and map sheets against PROJ and GeoTrans values
     python3 test/t28_aprs_rx.py # APRS receive: Mic-E, KISS, demodulator under noise, Dire Wolf recording, fake microphone
+    python3 test/t29_parity.py # vault repair data: lost and changed sectors, Python tool, older builds
     python3 test/t31_barometer.py # Weather barometer: sea-level reduction, 3-hour tendency, Zambretti outlook, log
     node test/modem/test_js.mjs && python3 test/modem/test_py.py   # modem protocol
 
@@ -52,6 +53,9 @@ header JSON (PBKDF2-SHA256 600k, salt, check) then append-only records, each AES
 AAD = seq|prev-hash; prev = SHA-256 of the previous record. Edits/deletes are new records (full history).
 Write the "head" fingerprint down occasionally: it is the only way to notice rollback to an older copy,
 or removal of the newest records.
+Saves made while unlocked end with a repair record: Reed-Solomon parity (GF(2^8), Cauchy matrix) and a CRC-32 of
+every 512-byte sector of the file before it, about 10 % extra. Lost or changed sectors are rebuilt on open. The record
+is shaped like an ordinary one (a deleted file to older builds); layout in `src/vault.js`.
 
 ## Known limits (MVP)
 - A compromised host (keylogger, malicious extension, firmware) defeats any browser app.
