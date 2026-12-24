@@ -37,15 +37,19 @@
       if (String(bytes.length) !== f.size || K.hex(await K.sha256(bytes)) !== f.sha256) return { ...out, ok: false, why: 'The file was changed after it was signed, or this signature is for another file.' };
       return { ...out, ok: true };
     },
-    // The Messenger identity and contacts of every unlocked vault (the identity of the vault the file is in first).
-    async keys(prefer) {
-      const vs = [prefer, ...K.vaults.filter(x => x !== prefer)].filter(x => x && x.state === 'open'), out = { me: null, contacts: [] };
-      for (const x of vs) {
+    // Trust comes from one vault only: the home vault (the one that holds the desktop settings, so the user's own).
+    // A vault that is merely mounted, for example one received from someone else, could list any key as a checked
+    // contact; its Messenger files are reported as "elsewhere" and never trusted.
+    async keys() {
+      const home = K.home && K.home.state === 'open' ? K.home : null, out = { me: null, contacts: [], home, elsewhere: [] };
+      const read = async (x, into) => {
         try {
-          if (!out.me && x.has(MSG_ID)) { const j = JSON.parse(K.unutf8((await x.get(MSG_ID)).bytes)); out.me = { name: j.name, ed: { sk: K.unb64(j.ed.sk), pk: K.unb64(j.ed.pk) }, x: { pk: K.unb64(j.x.pk) } }; }
-          if (x.has(MSG_CONTACTS)) for (const c of JSON.parse(K.unutf8((await x.get(MSG_CONTACTS)).bytes)).contacts || []) out.contacts.push({ name: c.name, edPk: K.unb64(c.edPk), fp: c.fp, verified: !!c.verified });
+          if (into === out.contacts && x.has(MSG_ID)) { const j = JSON.parse(K.unutf8((await x.get(MSG_ID)).bytes)); out.me = { name: j.name, ed: { sk: K.unb64(j.ed.sk), pk: K.unb64(j.ed.pk) }, x: { pk: K.unb64(j.x.pk) } }; }
+          if (x.has(MSG_CONTACTS)) for (const c of JSON.parse(K.unutf8((await x.get(MSG_CONTACTS)).bytes)).contacts || []) into.push({ name: c.name, edPk: K.unb64(c.edPk), fp: c.fp, verified: !!c.verified, vault: x });
         } catch (e) { /* a damaged Messenger file is skipped */ }
-      }
+      };
+      if (home) await read(home, out.contacts);
+      for (const x of K.vaults) if (x !== home && x.state === 'open') await read(x, out.elsewhere);
       return out;
     },
   };
@@ -141,8 +145,8 @@
         await K.ui.modal({ title: 'History — ' + name, width: 560, content: h('div', { style: { maxHeight: '50vh', overflow: 'auto' } }, tbl), api });
       }
       async function signFile(v, name) {
-        const k = await sig.keys(v);
-        if (!k.me) return K.ui.alert('Signatures use your Messenger identity, so your contacts can check them against the digits they already know. Open Messenger and create your identity first.', 'No identity yet');
+        const k = await sig.keys();
+        if (!k.me) return K.ui.alert('Signatures use the Messenger identity in your home vault, so your contacts can check them against the digits they already know. Open Messenger in your home vault and create your identity first.', 'No identity yet');
         if (!(await K.ui.confirm(`Sign “${K.base(name)}” as ${k.me.name}?\n\nThis writes “${K.base(name)}${SIG_EXT}” beside it. Give both files together: anyone who has you as a Messenger contact can then check that the file comes from you and was not changed. Signing again replaces the signature.`, { title: 'Sign file', ok: 'Sign' }))) return;
         await v.put(name + SIG_EXT, K.utf8(await sig.sign((await v.get(name)).bytes, name, k.me)), 'text/plain');
         K.ui.toast('Signed. Save the vault to keep the signature.', 'ok');
@@ -154,11 +158,13 @@
         const r = await sig.verify((await v.get(target)).bytes, K.unutf8((await v.get(sname)).bytes)), lines = [];
         let cls = 'bad', title = 'Signature NOT valid';
         if (r.ok) {
-          const k = await sig.keys(v), c = k.contacts.find(x => K.lib.msg.eq(x.edPk, r.edPk)), mine = k.me && K.lib.msg.eq(k.me.ed.pk, r.edPk);
+          const k = await sig.keys(), c = k.contacts.find(x => K.lib.msg.eq(x.edPk, r.edPk)), mine = k.me && K.lib.msg.eq(k.me.ed.pk, r.edPk);
+          const other = !mine && !c && k.elsewhere.find(x => K.lib.msg.eq(x.edPk, r.edPk));
           if (mine) { cls = 'ok'; title = 'Signed by you'; lines.push('This file was signed with your own Messenger identity and has not been changed since.'); }
           else if (c && c.verified) { cls = 'ok'; title = 'Signed by ' + c.name; lines.push(`This file comes from your contact ${c.name}, whose digits you checked, and has not been changed since it was signed.`); }
           else if (c) { cls = 'warn'; title = 'Signed by ' + c.name + ' (digits not checked)'; lines.push(`The signing key is your contact ${c.name}'s, but you have not marked their digits as checked in Messenger, so you cannot be sure the key is really theirs.`); }
           else { cls = 'warn'; title = 'Signed by a key you do not know'; lines.push(`The file has not been changed since it was signed, but the key is not one of your Messenger contacts. The name “${r.by}” in the signature is only a claim: anyone can make a key with any name. Do not act on it unless you can check these digits with the person.`); }
+          if (other) lines.push(`The vault “${K.mount.label(other.vault)}” lists this key as “${other.name}”${other.verified ? ' with checked digits' : ''}. Only the contacts in your home vault${k.home ? ' “' + K.mount.label(k.home) + '”' : ''} are trusted, because any vault can list any key.`);
           if (r.name !== K.base(target)) lines.push(`It was signed under the name “${r.name}”; this file is now called “${K.base(target)}”.`);
         } else lines.push(r.why);
         if (r.edPk) lines.push('', 'Signed: ' + r.signed + ' (by the signer\'s clock)', 'Name in the signature: ' + r.by, 'Digits: ' + r.fp);

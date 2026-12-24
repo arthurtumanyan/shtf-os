@@ -5,7 +5,7 @@
 import asyncio, base64, hashlib, pathlib
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
-from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat, PrivateFormat, NoEncryption
 from playwright.async_api import async_playwright
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 URL = 'file://' + str(ROOT / 'dist/shtf-os.test.html')
@@ -105,6 +105,23 @@ async def main():
         await pg.evaluate("() => __K.mount.active().del('Messenger/identity.json')")
         await select('Notices/roads.txt'); await pg.click('.win button:text-is("Sign")'); t = await dialog_text()
         chk('Files: without a Messenger identity, Sign explains what to do', 'No identity yet' in t and 'Messenger' in t, t)
+        # ---- a second, received vault cannot vouch for a key: trust comes from the home vault only
+        MAYOR_ED, MAYOR_X = Ed25519PrivateKey.generate(), X25519PrivateKey.generate()
+        await pg.evaluate("async () => { await __K.vault.create('pass-other-pass-other', 'received.shtfvault'); }"); await pg.wait_for_timeout(300)
+        chk('second vault is active and is not the home vault', await pg.evaluate("() => __K.mount.active() !== __K.home && __K.home && __K.home.state === 'open'"))
+        e = lambda k: b64(raw(k))
+        await pg.evaluate("""([ed, x, sk]) => { const K = __K, v = K.mount.active();
+          const contacts = [{ id: 'c9', name: 'Mayor', edPk: ed, xPk: x, fp: 'x', verified: true, added: 1 }];
+          return Promise.all([v.put('Messenger/contacts.json', K.utf8(JSON.stringify({ v: 1, contacts })), 'application/json'),
+            v.put('Messenger/identity.json', K.utf8(JSON.stringify({ v: 1, name: 'Mayor', created: 1, ed: { sk, pk: ed }, x: { sk: x, pk: x } })), 'application/json')]); }""",
+          [e(MAYOR_ED), e(MAYOR_X), b64(MAYOR_ED.private_bytes(Encoding.Raw, PrivateFormat.Raw, NoEncryption()))])
+        order = b'All residents must leave the valley tonight.\n'
+        await put('Notices/order.txt', order, py_sign(order, 'order.txt', by='Mayor', key=MAYOR_ED, xk=MAYOR_X))
+        await pg.wait_for_timeout(300); await select('Notices/order.txt'); await pg.click('.win button:text-is("Check signature")'); t = await dialog_text()
+        chk('received vault listing the key as a checked contact: not trusted, "a key you do not know"', 'Signed by a key you do not know' in t and 'Signed by Mayor' not in t, t)
+        chk('the verdict names the vault that lists the key, and why it is not trusted', 'received' in t and 'lists this key as “Mayor”' in t and 'any vault can list any key' in t, t)
+        await select('Notices/order.txt'); await pg.click('.win button:text-is("Sign")'); t = await dialog_text()
+        chk('Sign never uses an identity from a vault other than the home vault', 'No identity yet' in t, t)
         chk('no page errors', not errs, errs)
         await b.close()
     print(f'\n{len(OK)} passed, {len(BAD)} failed'); raise SystemExit(1 if BAD else 0)
