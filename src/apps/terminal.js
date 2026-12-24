@@ -4,7 +4,7 @@
 //   local   : built-in recovery shell working on the active vault (no network)
 //   ws      : WebSocket, raw bytes or ttyd protocol (gateway / device on your LAN)
 //   serial  : Web Serial (Chrome/Edge) for routers, switches, microcontrollers, radios
-// SSH is not possible from a browser alone; point WebSocket at a gateway (e.g. ttyd running ssh).
+// SSH is not possible from a browser alone; on the USB image the Host bridge starts a local gateway, otherwise point WebSocket at one (e.g. ttyd running ssh).
 (() => {
   const K = SHTF, { h } = K;
   const PAL = ['#000000', '#cd3131', '#0dbc79', '#e5e510', '#2472c8', '#bc3fbc', '#11a8cd', '#e5e5e5', '#666666', '#f14c4c', '#23d18b', '#f5f543', '#3b8eea', '#d670d6', '#29b8db', '#ffffff'];
@@ -375,11 +375,29 @@
         const body = h('div', null, fields.map((f, i) => h('label', { style: { display: 'block', marginBottom: '10px' } }, h('div', { class: 'mut', style: { fontSize: '12px', marginBottom: '4px' } }, f.label), els[i])));
         return K.ui.modal({ title, content: body, cancelValue: null, buttons: [{ label: 'Cancel', value: null }, { label: 'Connect', primary: true, value: true }] }).then(ok => ok ? Object.fromEntries(fields.map((f, i) => [f.k, els[i].value])) : null);
       }
+      // Built-in SSH: only when the USB image's Host bridge offers it. The gateway listens on this computer only and accepts one connection.
+      async function startSsh() {
+        const f = await form('SSH', [
+          { k: 'user', label: 'User', ph: 'pi' },
+          { k: 'host', label: 'Host', ph: '192.168.1.9 or name.local' },
+          { k: 'port', label: 'Port', value: '22' }]);
+        if (!f) return;
+        const user = f.user.trim(), host = f.host.trim(), port = parseInt(f.port, 10);
+        if (!/^[A-Za-z_][A-Za-z0-9_.-]{0,31}$/.test(user) || !host || !(port >= 1 && port <= 65535)) return K.ui.alert('Enter a user name, a host and a port from 1 to 65535.');
+        fresh(); setStatus('connecting', user + '@' + host);
+        term.write('Starting SSH to ' + user + '@' + host + '…\r\n'); sched();
+        const r = await K.host.sshStart(user, host, port);
+        if (!r.ok) { setStatus('error', 'ssh'); term.write('\x1b[31m' + r.error + '\x1b[0m\r\n'); return sched(); }
+        const url = 'ws://127.0.0.1:' + r.port + '/ws';
+        try { backend = new WsBackend(url, 'ttyd', out, st => { setStatus(st, user + '@' + host); if (st === 'disconnected' || st === 'error') term.write('\r\n\x1b[33m[SSH ' + st + ']\x1b[0m\r\n'), sched(); }, term.cols, term.rows); }
+        catch (e) { setStatus('error', e.message); term.write('\x1b[31m' + e.message + '\x1b[0m\r\n'); sched(); }
+        screen.focus();
+      }
       const sshHelp = () => K.ui.alert('A web page cannot open raw TCP sockets, so it cannot speak SSH by itself. Run a small gateway on a machine you control, for example:\n\n  ttyd -p 7681 ssh user@host\n\nthen use WebSocket → ws://that-machine:7681/ws (protocol: ttyd).\n\nThe standard build only allows ws:// to localhost. Use the “net” build (shtf-os-net.html) to reach other hosts on your network.', 'SSH from a browser');
 
       const b = (label, icon, fn, t) => h('button', { class: 'btn', title: t || label, onclick: fn }, K.icon(icon, 15), label);
       win.body.append(
-        h('div', { class: 'toolbar' }, b('Local shell', 'terminal', startLocal), b('WebSocket…', 'plug', () => startWs()), b('Serial…', 'layers', startSerial), b('SSH…', 'lock', sshHelp, 'How to reach SSH hosts'), h('span', { class: 'sep' }),
+        h('div', { class: 'toolbar' }, b('Local shell', 'terminal', startLocal), b('WebSocket…', 'plug', () => startWs()), b('Serial…', 'layers', startSerial), b('SSH…', 'lock', () => (K.host && K.host.canSsh && K.host.canSsh()) ? startSsh() : sshHelp(), 'Connect over SSH'), h('span', { class: 'sep' }),
           b('Clear', 'x', () => { term.write('\x1b[2J\x1b[3J\x1b[H'); sched(); }), b('Disconnect', 'eject', () => { stop(); setStatus('disconnected'); term.write('\r\n\x1b[33m[disconnected]\x1b[0m\r\n'); sched(); })),
         h('div', { class: 'tcards', style: { display: 'none' } }), screen, meas, h('div', { class: 'statusbar' }, status, titleEl));
       win.cleanup(() => { stop(); cancelAnimationFrame(raf); });

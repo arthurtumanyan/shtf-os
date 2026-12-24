@@ -47,7 +47,17 @@ The Messenger polls the board every 5 seconds, so "linked to Messenger" appears 
 ./make-release.sh
 ```
 
-It builds, then joins bootloader, partition table, boot_app0 and the app into one image at `release/shtf-modem-heltec-v3-<version>.bin`, with a `.sha256` beside it. Flash that single file at address 0 (`docs/RADIO_MODEM.md`) on a board, check it boots and connects, and only then publish it.
+It builds, then joins bootloader, partition table, boot_app0 and the app into one image at `release/shtf-modem-heltec-v3-<version>.bin`, with a `.sha256` beside it. The flasher page (`flasher/`) can carry both images and ask which band you want: `node build-flash.mjs <868-image> <version> <tag> --us <915-image>`.
+
+Flash that single file at address 0 (`docs/RADIO_MODEM.md`) on a board, check it boots and connects, and only then publish it.
+
+## North America (902-928 MHz) build
+
+The same firmware also builds for the 902-928 MHz band: `./make-release.sh us` (or `pio run -e heltec_v3_us`) writes `release/shtf-modem-heltec-v3-us-<version>.bin`. It differs only in the channels it accepts (902-928 MHz, 14 dBm at most, no duty-cycle rest) and in telling SHTF OS which band it is (capability bit 16 in the HELLO reply). The 868 MHz image refuses 915 MHz channels and the 915 MHz image refuses 868 MHz channels. SHTF OS reads the bit and offers the matching settings: one 500 kHz channel at 915.000 MHz, SF10 standard, SF11 long range, SF8 fast.
+
+Use a board sold for the 915 MHz band, with a matching antenna. This is licence-free use under FCC Part 15 (US) and ISED RSS-247 (Canada); the person using it is responsible for meeting those rules. Sealed messages must never go out on amateur-radio frequencies or under amateur privileges, and the 33 cm amateur band overlaps 902-928 MHz.
+
+Status: the settings and the code are tested against the protocol rules on a PC. The 915 MHz image has not been built or run on a board, and the 500 kHz LoRa channel has not been measured against the 6 dB bandwidth rule. It needs a North American tester before it is released.
 
 ## Tests on a PC
 

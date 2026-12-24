@@ -1,6 +1,6 @@
 # SHTF OS User Guide
 
-**Version 0.12.1** · © 2026 Scot D Forshaw · Apache-2.0 · Toridion
+**Version 0.13.0** · © 2026 Scot D Forshaw · Apache-2.0 · Toridion
 
 SHTF OS is a small, signed, self-contained "operating system" that runs in a web browser. It is one HTML file. You open it, check that it is genuine, unlock an encrypted vault, and work with a set of built-in apps. It is designed for the day your normal computer, network or cloud account is gone: ransomware, fire, theft, a hack.
 
@@ -11,7 +11,7 @@ SHTF OS is a small, signed, self-contained "operating system" that runs in a web
 - Opens from a single file, with no installation and no server.
 - Checks its own code at start-up against a signature (Ed25519) and refuses to run if anything has been altered.
 - Keeps your files in an **encrypted vault** (AES-256-GCM, key derived from your passphrase with PBKDF2-SHA256, 600,000 rounds). The vault is a single file you can copy, back up or store anywhere.
-- Includes first-party apps: Vault, Text, Writer, Mail, Hex, Terminal, Images, Player, BASIC, Locator, Map, Camera, Archive, Calendar, Contacts, Checklist, Weather, APRS, Messenger, Clock, Authenticator and System, plus Host on the SHTF OS USB image.
+- Includes first-party apps: Vault, Text, Writer, Mail, Hex, Terminal, Images, Player, BASIC, Locator, Map, Camera, Archive, Calendar, Contacts, Checklist, Weather, APRS, Morse, Messenger, Clock, Authenticator and System, plus Host on the SHTF OS USB image.
 - Makes no network connections unless you ask it to (time sync, weather, APRS, a WebSocket/serial terminal, or a Messenger direct link).
 - Sends encrypted messages (Messenger) by code, by a direct browser-to-browser link, or over a LoRa radio board on licence-exempt 868 MHz.
 
@@ -200,7 +200,7 @@ Four ways to connect:
   `cp [-r] [-f] SOURCE… DEST` and `mv [-f] SOURCE… DEST` accept a folder as the destination (`cp a.txt Reports/`), several sources, and whole folders (`cp -r Reports Backup`; `mv` moves folders without `-r`). They stop if a destination file exists unless you add `-f`.
 - **WebSocket…**: connect to a gateway. Two protocols: `ttyd` (default URL `ws://localhost:7681/ws`) or `raw`. The standard build only allows `localhost` and `127.0.0.1`. The net build allows any host and asks first if the address is not private.
 - **Serial…**: connect to a device on a serial port using Web Serial (Chrome and Edge). Baud rates from 9600 to 921600; the default is 115200. Use it for boards, radios and other serial consoles.
-- **SSH…**: shows help only. A browser cannot make a raw SSH connection. To reach a remote machine, run a gateway on a computer you trust, for example:
+- **SSH…**: on the USB image (Host bridge present) it asks for a user, host and port and opens an SSH session in this terminal. Type the password or confirm the host key in the terminal; SHTF OS does not store them. The gateway listens on this computer only and accepts one connection. Elsewhere it shows help: a browser cannot make a raw SSH connection. To reach a remote machine, run a gateway on a computer you trust, for example:
 
   `ttyd -p 7681 -W -i lo0 ssh user@192.168.1.9`
 
@@ -210,7 +210,7 @@ Four ways to connect:
 
 An image viewer. Toolbar: **Open, Fit, 1:1**, zoom in and out, **Rotate, Edit, Download**, and next/previous. Scroll to zoom.
 
-**Edit** (png, jpg, webp, gif, bmp and avif, up to 24 megapixels) opens basic tools on the picture: **Pencil** (colour and width), **Text** (click where it goes), **Invert**, **Grey**, **Bright +/−**, **Contrast +/−**, **Rotate**, and **Undo** (Ctrl+Z). **Save** replaces the file (the old version stays in the vault history); **Save as…** writes a new file. A gif is edited as its first frame. **Done** returns to the viewer.
+**Edit** (png, jpg, webp, gif, bmp and avif, up to 24 megapixels) opens basic tools on the picture: **Pencil**, **Eraser** (paints white), **Line**, **Rectangle** and **Ellipse** (outline or filled), **Fill**, **Picker** (takes a colour from the picture), **Select** then **Crop** (drag a box, then press Crop), a colour palette and width, **Text** (click where it goes), **Invert**, **Grey**, **Bright +/−**, **Contrast +/−**, **Rotate**, and **Undo** (Ctrl+Z). **Save** replaces the file (the old version stays in the vault history); **Save as…** writes a new file. **New** starts a blank white picture of a size you choose (up to 4000 × 4000); use **Save as…** to keep it. A gif is edited as its first frame. **Done** returns to the viewer.
 
 ### 6.7 Player
 
@@ -220,7 +220,7 @@ An audio player. **Open** a file or **Refresh** the playlist built from audio fi
 
 A BASIC interpreter and editor. Toolbar: **Open, Examples, Save, Save as, Renumber, Clear output, Help, Run, Stop**. Programs save as `.bas`. Click **Help** for the language reference.
 
-**Examples** lists the programs built into SHTF OS: `invaders.bas` and `asteroid_blast.bas`. **Open** puts a copy in the editor, **Run** plays it, and **Save as** keeps your own copy in a vault. Both games use the arrow keys or A and D to turn or move, W or the up arrow to thrust (asteroids), Space to fire and Q to quit. The examples are part of the signed bundle.
+**Examples** lists the programs built into SHTF OS: `invaders.bas`, `asteroid_blast.bas` and `civ_freq.bas` (reads an Icom radio's frequency over a serial port in hex mode). **Open** puts a copy in the editor, **Run** plays it, and **Save as** keeps your own copy in a vault. The two games use the arrow keys or A and D to turn or move, W or the up arrow to thrust (asteroids), Space to fire and Q to quit. The examples are part of the signed bundle.
 
 Programs can be numbered (`10 PRINT "HI"`) or unnumbered with labels (`start:` ... `GOTO start`). Do not mix the two. Label names cannot be BASIC words such as LOOP.
 
@@ -246,7 +246,7 @@ Converts between Maidenhead grid locators, GPS coordinates and grid references. 
 
 ### 6.10 Weather
 
-Shows current conditions, the next 24 hours and a 7-day forecast. **This app needs the internet.** Weather, APRS and Clock sync are the only features that talk to external servers.
+Shows current conditions, the next 24 hours and a 7-day forecast. **The forecast needs the internet**; the barometer section below does not. Weather, APRS and Clock sync are the only features that talk to external servers.
 
 - **Location**: type a city, an airport code (IATA or ICAO; about 110 are built in and work offline), `lat,lon`, or a Maidenhead locator. Prefix with `city:` to force a city search.
 - Buttons: **Get weather**, **My location** (browser location) and **From Locator**. Nothing is requested until you press **Get weather**.
@@ -254,6 +254,9 @@ Shows current conditions, the next 24 hours and a 7-day forecast. **This app nee
 - **Settings**: forecast host and place-search host, units (metric, UK, imperial, knots) and auto-refresh (manual, 15, 30 or 60 minutes). Units default from your time zone.
 - Default provider is Open-Meteo, which needs no key. Coordinates are rounded to 0.01 degrees before they are sent.
 - Only hosts that are in the build's Content Security Policy can be used. To use another weather host, rebuild with `--weather-host=HOST` and `--geo-host=HOST`.
+- **Barometer (no internet)**: type in what any barometer shows (an aneroid on the wall, a handheld altimeter-barometer, a phone app) and press **Add reading**. Choose the unit (hPa, mmHg or inHg) and whether the barometer is **as read** or **already set to sea level** (many wall barometers are set by their owner). For an unadjusted reading, enter the altitude in metres (or press **From Locator**) and, if you know it, the air temperature; the reading is turned into sea-level pressure, which is what the outlook needs (at 1,000 m an unadjusted barometer reads about 115 hPa low). Readings go to `Logs/pressure.csv` in the vault.
+  - Read it every hour or so. With a reading from 1 to 4 hours earlier, the app shows the change over 3 hours in the Met Office's words (steady below 0.1 hPa, slowly 0.1 to 1.5, rising or falling 1.6 to 3.5, quickly 3.6 to 6.0, very rapidly above 6.0) and an outlook for the next 12 hours. A fall of 3.6 hPa or more in 3 hours adds a warning: strong wind and rain usually follow within hours.
+  - The outlook is the Zambretti method (Negretti & Zambra, 1915) in its usual linear form. It is a rough guide, made for temperate mid-latitudes, and ignores wind direction and season, which the original disc used. In mountains, local effects can outweigh it.
 - **Licence note**: Open-Meteo's free API is for non-commercial use only and requires attribution (CC BY 4.0). Commercial users need an Open-Meteo subscription or their own host.
 
 ### 6.11 APRS
@@ -350,11 +353,13 @@ Takes a photo from a webcam or phone camera and saves it in the vault as `Camera
 Appears only when SHTF OS runs from the SHTF OS USB image (served at `http://127.0.0.1:8080`) and the image includes its host bridge. In any other browser or copy the app does not exist.
 
 - **This computer**: image version, host name, uptime, clock, gateway, DNS, free space on `SHTF_DATA`, battery, and each network interface with its addresses and, for Wi-Fi, the network name and signal. It refreshes every 5 seconds while the window is open.
+- **Wi-Fi** (when the computer has a Wi-Fi adapter): **Scan for networks** lists what is in range with signal strength. **Connect** asks for the passphrase (8 to 63 characters), saves the network and joins it straight away; the result is shown when the join succeeds or fails. **Add hidden network…** takes a name you type. Saved networks are listed in the order they are tried, the one you connected last first, and each has **Forget**. Up to 8 networks are kept. They are stored as plain text in `wifi.conf` on `SHTF_DATA`, so the stick reconnects at boot: remove that file before giving the stick to anyone.
 - **Ping**: a host name or IP address, 1 to 5 packets. The **Gateway** button fills in the default gateway.
 - **Diagnostics**: a text report for bug reports (versions, wireless modules, PCI IDs, interfaces, recent logs). Wi-Fi passwords are never included. **Copy**, **Download**, or **Save to vault**.
+- **SSH**: the Terminal's **SSH…** button uses the image (see Terminal).
 - **Power**: **Restart** and **Power off**. If a vault has unsaved changes the app offers to save first. The image then unmounts the data partition cleanly before it powers off.
 
-The app talks only to the image on this computer, with a per-boot token. See the host bridge section of the image's README for what it allows.
+A **Power off** button also sits on the taskbar whenever the image's host bridge is present. The app talks only to the image on this computer, with a per-boot token. See the host bridge section of the image's README for what it allows.
 
 ### 6.24 Messenger
 
@@ -370,11 +375,46 @@ If you add a code from someone with the same name as an existing contact but dif
 
 **Direct link.** Two people can also message live, browser to browser, with no message server. Messages on the link are still sealed. It takes two codes, one each way, and only one of you starts. The starter presses **Connect**, then **I’m starting it**, and sends the other person the OFFER code (`SHTFOFFER1:…`). The other person presses **Connect**, then **I was sent a code**, pastes it, confirms, and sends back the ANSWER code (`SHTFANSWER1:…`). The starter pastes that into the box in the window where the offer is still showing, and presses **Connect**. Both sides then show **Direct link, verified**, queued messages go across by themselves, and the button changes from **Seal** to **Send**. Receipts are automatic. If the check fails, the link closes and says so. A code pasted in the wrong place is refused with a message saying which code is needed. Connecting shows each person's network address to the other. **Disconnect** ends it. Sending then goes by the radio if one is connected, otherwise by hand-over codes.
 
-**Radio (LoRa).** With a Heltec WiFi LoRa 32 V3 running the SHTF modem firmware (`tools/heltec-modem`), Messenger can send and receive sealed messages over licence-exempt 868 MHz radio. It needs Chrome or Edge. Press **Radio**, then **Connect radio**, and choose the board's USB port. The standard settings are 869.525 MHz, SF9, 125 kHz, 14 dBm, 10 % duty; both ends must use the same. The board enforces the legal duty-cycle limit: after each message it rests (the standard preset allows 10 %, so about 6 seconds for a 0.6 s message), and a message sent too soon stays in the Outbox with a note saying how long to wait. For bench testing, a box in the Radio dialog switches the rest off until you disconnect; the limit is a legal one, so you are then responsible for keeping to it. Sending goes by the live direct link if there is one, otherwise by the radio, otherwise by hand-over codes. Receipts go back by radio by themselves. Packets that are not for you are counted and thrown away. The board has one usable button, PRG. A short press shows its next screen (status, settings, duty cycle, activity, help); holding it for about 1.5 seconds runs the action shown at the bottom of the screen. On the Home screen that is a test message in the chat, which comes from the board over USB, not over the air. Flashing and troubleshooting are in `docs/RADIO_MODEM.md`. Messages are sealed, but never use amateur-radio frequencies for them.
+**Radio (LoRa).** With a Heltec WiFi LoRa 32 V3 running the SHTF modem firmware (`tools/heltec-modem`), Messenger can send and receive sealed messages over licence-exempt 868 MHz radio. It needs Chrome or Edge. Press **Radio**, then **Connect radio**, and choose the board's USB port. The standard settings are 869.525 MHz, SF9, 125 kHz, 14 dBm, 10 % duty; both ends must use the same. The board enforces the legal duty-cycle limit: after each message it rests (the standard preset allows 10 %, so about 6 seconds for a 0.6 s message), and a message sent too soon stays in the Outbox with a note saying how long to wait. For bench testing, a box in the Radio dialog switches the rest off until you disconnect; the limit is a legal one, so you are then responsible for keeping to it. Sending goes by the live direct link if there is one, otherwise by the radio, otherwise by hand-over codes. Receipts go back by radio by themselves. Packets that are not for you are counted and thrown away. The board has one usable button, PRG. A short press shows its next screen (status, settings, duty cycle, activity, help); holding it for about 1.5 seconds runs the action shown at the bottom of the screen. On the Home screen that is a test message in the chat, which comes from the board over USB, not over the air. Flashing and troubleshooting are in `docs/RADIO_MODEM.md`. With the 915 MHz modem firmware (North America, 902-928 MHz) Messenger detects the band by itself and offers 500 kHz settings at 915.000 MHz (SF10 standard, SF11 long range, SF8 fast) with no rest between messages; you are responsible for the FCC Part 15 or Canadian RSS-247 rules. Messages are sealed, but never use amateur-radio frequencies for them.
 
 **Network.** A direct link needs no setup on the same network. Across the internet, set a STUN server in **Network** first (for example `stun:stun.example.org:3478`); without one it will normally fail. The STUN server's operator then sees your public network address when you connect. The default is none. Some networks, such as mobile carriers and corporate firewalls, block direct links even with one, because there is no relay. Use the radio or hand-over codes instead. `tools/stun-server.py` is a small STUN server you can run on a Raspberry Pi or any Linux machine; see `tools/stun-server.md`.
 
 Group messages are not in it yet. Messages cannot be read by anyone without the recipient's keys, but anyone who sees a code can tell roughly how long the message is and who it is addressed to.
+
+### 6.25 Morse
+
+Sends and reads Morse code with nothing but the computer's own speaker, screen and audio input. It works offline and uses no network.
+
+**Send**
+
+- Type the text; the dots and dashes appear below it. Letters, figures and signs follow the international table (ITU-R M.1677-1). Text with Russian letters uses the Russian table, which has its own full stop, comma and exclamation mark. Characters with no Morse code are named and left out.
+- `<SK>`, `<AS>`, `<KA>`, `<VE>`, `<HH>` and `<SOS>` send procedure signals, run together as one letter.
+- **Letters** is the speed of each letter in words per minute. A lower **overall** speed lengthens only the gaps, which is easier for a reader who is learning.
+- **Play** sounds it, **Flash the screen** sends it as light (click or press Esc to stop), and **Save .wav** makes an audio file. **Repeat** sends it again and again, one word gap apart, for a call for help or a beacon.
+- To send by radio, hold the speaker to the microphone and key the PTT, or play the `.wav` into it. Transmitting on amateur bands needs a licence.
+- For light, 5 to 8 words per minute can be read by eye. Fast flashing can trigger seizures in people with photosensitive epilepsy.
+
+**Read**
+
+- **Listen (audio input)** reads Morse from a radio in CW or SSB mode (by cable, or the microphone near its speaker), a buzzer or a whistle. **Read a recording** does the same with an audio file in the vault. Speed is found by itself, from about 5 to 45 words per minute. The strongest tone between 300 and 1200 Hz is read; type its frequency into **Tone** if a louder one is in the way.
+- The last letters may change while more is heard, because the speed is worked out from what comes before and after them.
+- **KEY** is a hand key: click or touch it, or select it and use the space bar. Use it to practise, or to read a lamp by pressing it in time with the light.
+- **Alphabet** chooses international or Russian letters and can be changed afterwards. A signal with no matching letter is shown as dots and dashes in square brackets.
+- **Save to vault** adds the text, with the time, to `Logs/morse.txt`.
+
+How well it reads, on simulated signals: no errors at 5 to 45 words per minute when clean or with noise as strong as the signal in a 2.5 kHz channel at 18 words per minute; one or two characters in a hundred wrong when the noise is three times stronger than that. Uneven hand sending is harder: up to 15 % timing error reads almost without mistakes, 20 % gives about one wrong character in ten. It has not been tried on signals off the air yet.
+
+**Chinese**
+
+Chinese characters are sent as the Chinese telegraph code: each one is a four-figure number, so 中文 goes as `0022 2429`. Type characters to get the groups, or groups to get the characters; each pair is listed below so it can be checked.
+
+- There are two code books: **Mainland** (7,078 simplified characters) and **Taiwan** (9,024 traditional ones). Both ends must use the same one. Most codes agree, but some mean different characters; when they do, the other book's character is shown in grey.
+- **Put in Send** hands the groups to the Send tab. **Take from Read** turns figures that were read into characters. Groups run together are cut into fours; a group that is not in the book, or lost a figure, is shown in square brackets.
+- **Short figures** sends 1, 2, 3, 7, 8, 9 and 0 as A, U, V, B, D, N and T, which is about half as long. Only use it when the other end knows, and tick it to read such a message.
+- Words with Latin letters, such as callsigns, go as they are. Bare figures would be taken for codes, so write them as characters (三 for 3). The special codes for punctuation, dates and letters in the printed books are not included, because the source of the tables does not have them.
+- The characters show only if the computer has a Chinese font. The groups are right either way.
+
+**Table** lists every Morse code.
 
 ## 7. Settings
 
@@ -437,4 +477,4 @@ Tested with an automated test suite against the test build. Not yet tested: live
 
 SHTF OS is © 2026 Scot D Forshaw and released under the **Apache License 2.0**. You may use, modify and redistribute it, keeping the copyright, licence and `NOTICE` file. The names "SHTF OS" and "Toridion" and the publisher signing key are not licensed: only releases signed by the publisher's key are official releases.
 
-Weather data by Open-Meteo.com (CC BY 4.0).
+Weather data by Open-Meteo.com (CC BY 4.0). Chinese telegraph code tables from the Unicode Han Database, © 2001-2026 Unicode, Inc. (Unicode License V3, see `NOTICE`).
