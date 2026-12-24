@@ -1,15 +1,15 @@
 // Simulated SHTF radio modem with a Web Serial port, for browser tests. Needs window.__D (src/lib-modem.js) first.
 (() => {
   const D = window.__D, R = D.R, C = D.C;
-  const sim = window.__sim = { cfg: null, cfgCount: 0, tx: [], ignoreHello: 0, rxOn: true, nextTx: 0, txCount: 0, rxCount: 0, closed: false, queue: [], waiting: null, parser: new D.Parser(), opened: 0, signals: null };
+  const sim = window.__sim = { cfg: null, cfgCount: 0, tx: [], ignoreHello: 0, rxOn: true, nextTx: 0, txCount: 0, rxCount: 0, closed: false, queue: [], waiting: null, parser: new D.Parser(), opened: 0, signals: null, caps: 13 };
   const be32 = n => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
   function out(type, seq, payload) { push(D.encode(type, seq, Uint8Array.from(payload))); }
   function push(bytes) { if (sim.waiting) { const w = sim.waiting; sim.waiting = null; w({ done: false, value: bytes }); } else sim.queue.push(bytes); }
   function handle(f) {
     const p = f.payload;
-    if (f.type === C.HELLO) { if (sim.ignoreHello > 0) { sim.ignoreHello--; return; } out(R.HELLO_ACK, f.seq, [1, 0, 2, 0, 1, 0, 13, 255]); }
+    if (f.type === C.HELLO) { if (sim.ignoreHello > 0) { sim.ignoreHello--; return; } out(R.HELLO_ACK, f.seq, [1, 0, 3, 0, 1, (sim.caps >> 8) & 255, sim.caps & 255, 255]); }
     else if (f.type === C.CONFIG) {
-      const c = D.readCfg(p), r = D.checkConfig(c);
+      const c = D.readCfg(p), r = D.checkConfig(c, D.regionOf(sim.caps));
       if (!r.ok) return out(R.ERROR, f.seq, [r.code, f.type]);
       sim.cfg = r.cfg; if (r.cfg.noDuty) sim.nextTx = 0; sim.cfgCount++; sim.rxOn = true; out(R.CONFIG_OK, f.seq, D.cfgBytes(r.cfg));
     } else if (f.type === C.TX) {

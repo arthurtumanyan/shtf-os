@@ -26,4 +26,19 @@ const cb = L.cfgBytes(v.configs[0].cfg); { const rc = L.readCfg(cb); ok(Object.k
   ok(L.checkConfig(Object.assign({}, v.configs[0].cfg, { noDuty: true })).cfg.noDuty === true && L.checkConfig(Object.assign({}, v.configs[0].cfg, { noDuty: true, freqKHz: 915000 })).ok === false, 'checkConfig keeps the flag and still refuses other bands');
   ok(L.PRESETS.standard.duty === 100 && L.bandOf(L.PRESETS.standard.freqKHz, L.PRESETS.standard.bw).cap === 100, 'standard preset uses the band cap (10 percent)'); }
 const rx = L.readRx(Uint8Array.of(0xFF, 0x6A, 0xF4, 9, 8)); ok(rx.rssi === -15 && rx.snr === -3 && rx.frame.length === 2, 'rx parse');
+
+// ---- region: 915 MHz (North America) build
+{ const us = Object.assign({}, L.PRESETS_US.standard); delete us.label;
+  ok(L.checkConfig(us, 'us').ok && L.checkConfig(us, 'us').cfg.duty === 1000, 'US standard preset is accepted in the US band, no duty cap');
+  ok(!L.checkConfig(us).ok && !L.checkConfig(us, 'eu').ok, 'US preset is refused by the 868 MHz rules');
+  const eu = Object.assign({}, L.PRESETS.standard); delete eu.label;
+  ok(!L.checkConfig(eu, 'us').ok, '868 MHz preset is refused by the 915 MHz rules');
+  for (const k in L.PRESETS_US) { const { label, ...c } = L.PRESETS_US[k]; ok(L.checkConfig(c, 'us').ok, 'US preset ' + k); }
+  ok(L.checkConfig(Object.assign({}, us, { freqKHz: 902100 }), 'us').ok === false && L.checkConfig(Object.assign({}, us, { freqKHz: 902250 }), 'us').ok === true, '500 kHz channel must fit inside 902-928 MHz (edge check)');
+  ok(L.checkConfig(Object.assign({}, us, { freqKHz: 927800 }), 'us').ok === false && L.checkConfig(Object.assign({}, us, { freqKHz: 927750 }), 'us').ok === true, 'upper edge');
+  ok(!L.checkConfig(Object.assign({}, us, { power: 15 }), 'us').ok, 'power ceiling is still 14 dBm in the US build');
+  ok(L.regionOf(0x0D) === 'eu' && L.regionOf(0x1D) === 'us' && L.regionOf(0) === 'eu', 'region from the caps bit; old firmware counts as 868');
+  ok(L.presetsFor('us') === L.PRESETS_US && L.presetsFor('eu') === L.PRESETS && L.presetsFor() === L.PRESETS, 'presetsFor');
+  const a = Math.round(L.airtimeMs(Object.assign({ cr: 5 }, us, { sf: 10 }), 117)), b = Math.round(L.airtimeMs(Object.assign({ cr: 5 }, us, { sf: 11 }), 245));
+  ok(a >= 280 && a <= 300 && b >= 1000 && b <= 1020, 'airtime numbers from the issue: SF10 117 B about 0.29 s, SF11 245 B about 1.01 s (' + a + ', ' + b + ')'); }
 console.log(bad ? bad + ' FAILED of ' + n : n + ' checks passed'); process.exit(bad ? 1 : 0);
