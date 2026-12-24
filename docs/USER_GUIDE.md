@@ -11,7 +11,7 @@ SHTF OS is a small, signed, self-contained "operating system" that runs in a web
 - Opens from a single file, with no installation and no server.
 - Checks its own code at start-up against a signature (Ed25519) and refuses to run if anything has been altered.
 - Keeps your files in an **encrypted vault** (AES-256-GCM, key derived from your passphrase with PBKDF2-SHA256, 600,000 rounds). The vault is a single file you can copy, back up or store anywhere.
-- Includes first-party apps: Vault, Text, Writer, Mail, Hex, Terminal, Images, Player, BASIC, Locator, Map, Camera, Archive, Calendar, Contacts, Checklist, Weather, APRS, Messenger, Clock, Authenticator and System, plus Host on the SHTF OS USB image.
+- Includes first-party apps: Vault, Text, Writer, Mail, Hex, Terminal, Images, Player, BASIC, Locator, Map, Camera, Archive, Calendar, Contacts, Checklist, Weather, APRS, Morse, Messenger, Clock, Authenticator and System, plus Host on the SHTF OS USB image.
 - Makes no network connections unless you ask it to (time sync, weather, APRS, a WebSocket/serial terminal, or a Messenger direct link).
 - Sends encrypted messages (Messenger) by code, by a direct browser-to-browser link, or over a LoRa radio board on licence-exempt 868 MHz.
 
@@ -364,6 +364,41 @@ If you add a code from someone with the same name as an existing contact but dif
 
 Group messages are not in it yet. Messages cannot be read by anyone without the recipient's keys, but anyone who sees a code can tell roughly how long the message is and who it is addressed to.
 
+### 6.25 Morse
+
+Sends and reads Morse code with nothing but the computer's own speaker, screen and audio input. It works offline and uses no network.
+
+**Send**
+
+- Type the text; the dots and dashes appear below it. Letters, figures and signs follow the international table (ITU-R M.1677-1). Text with Russian letters uses the Russian table, which has its own full stop, comma and exclamation mark. Characters with no Morse code are named and left out.
+- `<SK>`, `<AS>`, `<KA>`, `<VE>`, `<HH>` and `<SOS>` send procedure signals, run together as one letter.
+- **Letters** is the speed of each letter in words per minute. A lower **overall** speed lengthens only the gaps, which is easier for a reader who is learning.
+- **Play** sounds it, **Flash the screen** sends it as light (click or press Esc to stop), and **Save .wav** makes an audio file. **Repeat** sends it again and again, one word gap apart, for a call for help or a beacon.
+- To send by radio, hold the speaker to the microphone and key the PTT, or play the `.wav` into it. Transmitting on amateur bands needs a licence.
+- For light, 5 to 8 words per minute can be read by eye. Fast flashing can trigger seizures in people with photosensitive epilepsy.
+
+**Read**
+
+- **Listen (audio input)** reads Morse from a radio in CW or SSB mode (by cable, or the microphone near its speaker), a buzzer or a whistle. **Read a recording** does the same with an audio file in the vault. Speed is found by itself, from about 5 to 45 words per minute. The strongest tone between 300 and 1200 Hz is read; type its frequency into **Tone** if a louder one is in the way.
+- The last letters may change while more is heard, because the speed is worked out from what comes before and after them.
+- **KEY** is a hand key: click or touch it, or select it and use the space bar. Use it to practise, or to read a lamp by pressing it in time with the light.
+- **Alphabet** chooses international or Russian letters and can be changed afterwards. A signal with no matching letter is shown as dots and dashes in square brackets.
+- **Save to vault** adds the text, with the time, to `Logs/morse.txt`.
+
+How well it reads, on simulated signals: no errors at 5 to 45 words per minute when clean or with noise as strong as the signal in a 2.5 kHz channel at 18 words per minute; one or two characters in a hundred wrong when the noise is three times stronger than that. Uneven hand sending is harder: up to 15 % timing error reads almost without mistakes, 20 % gives about one wrong character in ten. It has not been tried on signals off the air yet.
+
+**Chinese**
+
+Chinese characters are sent as the Chinese telegraph code: each one is a four-figure number, so 中文 goes as `0022 2429`. Type characters to get the groups, or groups to get the characters; each pair is listed below so it can be checked.
+
+- There are two code books: **Mainland** (7,078 simplified characters) and **Taiwan** (9,024 traditional ones). Both ends must use the same one. Most codes agree, but some mean different characters; when they do, the other book's character is shown in grey.
+- **Put in Send** hands the groups to the Send tab. **Take from Read** turns figures that were read into characters. Groups run together are cut into fours; a group that is not in the book, or lost a figure, is shown in square brackets.
+- **Short figures** sends 1, 2, 3, 7, 8, 9 and 0 as A, U, V, B, D, N and T, which is about half as long. Only use it when the other end knows, and tick it to read such a message.
+- Words with Latin letters, such as callsigns, go as they are. Bare figures would be taken for codes, so write them as characters (三 for 3). The special codes for punctuation, dates and letters in the printed books are not included, because the source of the tables does not have them.
+- The characters show only if the computer has a Chinese font. The groups are right either way.
+
+**Table** lists every Morse code.
+
 ## 7. Settings
 
 Open **Quick settings** (sliders icon):
@@ -425,4 +460,4 @@ Tested with an automated test suite against the test build. Not yet tested: live
 
 SHTF OS is © 2026 Scot D Forshaw and released under the **Apache License 2.0**. You may use, modify and redistribute it, keeping the copyright, licence and `NOTICE` file. The names "SHTF OS" and "Toridion" and the publisher signing key are not licensed: only releases signed by the publisher's key are official releases.
 
-Weather data by Open-Meteo.com (CC BY 4.0).
+Weather data by Open-Meteo.com (CC BY 4.0). Chinese telegraph code tables from the Unicode Han Database, © 2001-2026 Unicode, Inc. (Unicode License V3, see `NOTICE`).
