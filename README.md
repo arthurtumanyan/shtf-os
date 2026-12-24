@@ -24,9 +24,14 @@ Keep copies of BOTH files on separate offline media. The OS file never changes; 
     node build.mjs            # release  -> dist/shtf-os.html (+ .sha256)
     node build.mjs --net      # network build -> dist/shtf-os-net.html
     node build.mjs --test     # adds test hooks -> dist/shtf-os.test.html (never ship)
+    node build.mjs --pack     # packed release -> dist/shtf-os-packed.html (fingerprint as shtf-os.html, ~36% of its size)
 First run generates `keys/signing.pem` (Ed25519). KEEP IT PRIVATE and back it up; delete it from any
 copy of this folder you share. Your own key => your own publisher fingerprint.
 Edit `config.json` for the module list and time sources (these also feed the CSP).
+`--pack` combines with `--net` and `--test`. A packed file holds the CSS and every module as one gzip
+stream written as 7-bit text; the boot verifier unpacks it with the browser's own DecompressionStream
+and checks every part against the same signed hashes before anything runs. It needs Chrome 80,
+Firefox 113 or Safari 16.4 or later; use the unpacked build for older browsers.
 
 ## Tests (need Chrome + python playwright)
     python3 test/t2_core.py   # crypto, vault tamper cases, TOTP RFC vectors, MIME, docx, sanitiser
@@ -34,6 +39,7 @@ Edit `config.json` for the module list and time sources (these also feed the CSP
     python3 test/t34_chinese_telegraph.py # Chinese telegraph code: both books, conversion, sent and read back as Morse
     python3 test/t3_ui.py     # end-to-end UI incl. drag-drop, save/reopen
     python3 test/t4_tamper.py # modified bundles must refuse to boot
+    python3 test/t25_packed.py # packed build: boots, and damaged or modified packs refuse to boot
     python3 test/t24_radio.py # Messenger radio (simulated modems)
     python3 test/t31_barometer.py # Weather barometer: sea-level reduction, 3-hour tendency, Zambretti outlook, log
     node test/modem/test_js.mjs && python3 test/modem/test_py.py   # modem protocol
