@@ -186,7 +186,7 @@ Four ways to connect:
   `cp [-r] [-f] SOURCE… DEST` and `mv [-f] SOURCE… DEST` accept a folder as the destination (`cp a.txt Reports/`), several sources, and whole folders (`cp -r Reports Backup`; `mv` moves folders without `-r`). They stop if a destination file exists unless you add `-f`.
 - **WebSocket…**: connect to a gateway. Two protocols: `ttyd` (default URL `ws://localhost:7681/ws`) or `raw`. The standard build only allows `localhost` and `127.0.0.1`. The net build allows any host and asks first if the address is not private.
 - **Serial…**: connect to a device on a serial port using Web Serial (Chrome and Edge). Baud rates from 9600 to 921600; the default is 115200. Use it for boards, radios and other serial consoles.
-- **SSH…**: shows help only. A browser cannot make a raw SSH connection. To reach a remote machine, run a gateway on a computer you trust, for example:
+- **SSH…**: on the USB image (Host bridge present) it asks for a user, host and port and opens an SSH session in this terminal. Type the password or confirm the host key in the terminal; SHTF OS does not store them. The gateway listens on this computer only and accepts one connection. Elsewhere it shows help: a browser cannot make a raw SSH connection. To reach a remote machine, run a gateway on a computer you trust, for example:
 
   `ttyd -p 7681 -W -i lo0 ssh user@192.168.1.9`
 

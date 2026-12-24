@@ -272,7 +272,16 @@
     try { c = await get('capabilities'); } catch (e) { return; }
     if (!c || c.version !== 1 || !Array.isArray(c.actions)) return;
     caps = { version: 1, image: String(c.image || ''), actions: c.actions.filter(a => typeof a === 'string'), features: c.features && typeof c.features === 'object' ? c.features : {} };
-    K.host = { canPower: () => has('power'), powerOff: taskbarPowerOff };
+    K.host = {
+      canPower: () => has('power'), powerOff: taskbarPowerOff,
+      canSsh: () => has('ssh_start'),
+      // Starts a one-connection gateway on this computer. Resolves to {ok:true,port} or {ok:false,error:'text'}.
+      async sshStart(user, host, port) {
+        const r = await call('ssh_start', { user, host, port }, 20000);
+        if (r.ok && r.result && Number.isInteger(r.result.port)) return { ok: true, port: r.result.port };
+        return { ok: false, error: r.error === 'bad_argument' ? 'The user, host or port was not accepted.' : why(r) };
+      },
+    };
     K.registerApp({ id: 'host', name: 'Host', icon: 'host', single: true, desc: 'This computer: network, power, diagnostics', open });
   });
 })();
