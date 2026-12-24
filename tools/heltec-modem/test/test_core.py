@@ -20,7 +20,7 @@ def frames(out):
 def H(t, seq, pl=b''): return 'H ' + m.encode(t, seq, pl).hex()
 std = dict(freqKHz=869525, bw=1, sf=9, cr=5, power=14, sync=0x5A, preamble=8, duty=10)
 # hello
-f = frames(Sim().run([H(1, 5, b'\x01')])); ok(f == [(0x81, 5, bytes([1, 0, 2, 0, 1, 0, 7, 255]))], 'hello ack')
+f = frames(Sim().run([H(1, 5, b'\x01')])); ok(f == [(0x81, 5, bytes([1, 0, 3, 0, 1, 0, 7, 255]))], 'hello ack')
 f = frames(Sim().run([H(1, 5, b'')])); ok(f[0][0] == 0x8F and f[0][2][0] == 2, 'hello wrong length')
 # config, then tx within duty; second tx refused until rest has passed
 fr = bytes(range(117)); air = round(m.airtime_ms(std, 117)); rest = m.rest_ms(air, 10)
@@ -63,4 +63,18 @@ out = Sim().run(['H ' + bytes(w).hex(), 'H c0c0c0', H(0x77, 9), H(1, 2, b'\x01')
 # clock wrap: duty wait must still work across 2^32 ms
 out = Sim().run(['T 4294967000', H(2, 1, m.cfg_bytes(std)), H(3, 2, b'xyz'), 'T 4294967100', H(3, 3, b'xyz'), 'T 70000', H(3, 4, b'xyz')]); f = frames(out)
 ok([x[0] for x in f] == [0x82, 0x83, 0x84, 0x83], 'clock wrap ' + str([hex(x[0]) for x in f]))
+# 915 MHz build: caps bit 16 selects the US band table, in the firmware core and the reference code alike
+class SimUS(Sim):
+    def __init__(s, caps=23):
+        s.p = subprocess.Popen([exe, str(caps)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True); s.seq = 0
+us = dict(freqKHz=915000, bw=3, sf=10, cr=5, power=14, sync=0x5A, preamble=8, duty=1000)
+f = frames(SimUS().run([H(1, 5, b'\x01')])); ok(f[0][2][5:7] == bytes([0, 23]), 'US hello reports the region bit')
+f = frames(SimUS().run([H(2, 1, m.cfg_bytes(us))])); ok(f[0][0] == 0x82, 'US config accepted by the 915 MHz firmware')
+f = frames(Sim().run([H(2, 1, m.cfg_bytes(us))])); ok(f[0][0] == 0x8F and f[0][2][0] == 4, '915 MHz config refused by the 868 MHz firmware (freq error)')
+f = frames(SimUS().run([H(2, 1, m.cfg_bytes(std))])); ok(f[0][0] == 0x8F and f[0][2][0] == 4, '868 MHz config refused by the 915 MHz firmware (freq error)')
+f = frames(SimUS().run([H(2, 1, m.cfg_bytes(dict(us, freqKHz=902100)))])); ok(f[0][0] == 0x8F and f[0][2][0] == 4, '500 kHz channel too close to the band edge refused')
+fr = bytes(range(117)); f = frames(SimUS().run(['T 1000', H(2, 1, m.cfg_bytes(us)), 'T 1010', H(3, 2, fr), 'T 1011', H(3, 3, fr)]))
+ok([x[0] for x in f] == [0x82, 0x83, 0x83], 'US firmware allows back-to-back sends (no rest): ' + str([hex(x[0]) for x in f]))
+ok(m.check_config(us, True)[0] is True and not m.check_config(us) and not m.check_config(std, True), 'reference check_config follows the region')
+
 print(('%d FAILED of %d' % (bad, n)) if bad else '%d checks passed' % n); sys.exit(1 if bad else 0)

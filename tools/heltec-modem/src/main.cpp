@@ -10,7 +10,11 @@
 // Heltec WiFi LoRa 32 V3 pins
 static const int PIN_NSS = 8, PIN_SCK = 9, PIN_MOSI = 10, PIN_MISO = 11, PIN_RST = 12, PIN_BUSY = 13, PIN_DIO1 = 14;
 static const int PIN_BUTTON = 0, PIN_LED = 35;
+#ifdef SHTF_REGION_US   // the 902-928 MHz (North America) build: pio run -e heltec_v3_us
+static const uint16_t CAPS = 1 /*button test*/ | 4 /*duty cycle enforced*/ | 8 /*host may switch the rest off (testing)*/ | shtf::CAP_REGION_US;
+#else
 static const uint16_t CAPS = 1 /*button test*/ | 4 /*duty cycle enforced*/ | 8 /*host may switch the rest off (testing)*/;
+#endif
 
 static SX1262 lora = new Module(PIN_NSS, PIN_DIO1, PIN_RST, PIN_BUSY);
 static volatile bool rxFlag = false;
