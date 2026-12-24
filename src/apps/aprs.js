@@ -94,7 +94,7 @@
     const p = m[3], t = p[0];
     if (t === ':') {
       const mm = /^:(.{9}):(.*)$/s.exec(p);
-      if (mm) { r.kind = 'message'; r.addressee = mm[1].trim().toUpperCase(); let text = mm[2], id = ''; const ix = text.lastIndexOf('{'); if (ix >= 0 && /^[A-Za-z0-9]{1,5}\}?/.test(text.slice(ix + 1))) { id = text.slice(ix + 1).replace(/\}.*$/, ''); text = text.slice(0, ix); } r.text = text; r.id = id;
+      if (mm) { r.kind = 'message'; r.addressee = mm[1].trim().toUpperCase(); let text = mm[2], id = ''; const ix = text.lastIndexOf('{'), rest = ix >= 0 ? text.slice(ix + 1).trimEnd() : ''; if (/^[A-Za-z0-9]{1,5}(\}[A-Za-z0-9]{0,2})?$/.test(rest)) { id = rest.replace(/\}.*$/, ''); text = text.slice(0, ix); } r.text = text; r.id = id;
         const ak = /^(ack|rej)([A-Za-z0-9]{1,5})$/.exec(text); if (ak) { r.ctl = ak[1]; r.ctlId = ak[2]; }
         r.info = `to ${r.addressee}: ${text}${id ? ' {' + id : ''}`; return r; }
     }
@@ -199,7 +199,7 @@
     }
     if (addr.length < 2 || f[i] !== 0x03 || f[i + 1] !== 0xf0) return null;
     const digis = addr.slice(2); let lastRep = -1; digis.forEach((a, j) => { if (a.rep) lastRep = j; });
-    return `${addr[1].call}>${[addr[0].call, ...digis.map((a, j) => a.call + (j === lastRep ? '*' : ''))].join(',')}:${String.fromCharCode(...f.subarray(i + 2)).replace(/[\r\n]+$/, '')}`;
+    return `${addr[1].call}>${[addr[0].call, ...digis.map((a, j) => a.call + (j === lastRep ? '*' : ''))].join(',')}:${String.fromCharCode(...f.subarray(i + 2)).split(/[\r\n]/)[0]}`;   // a packet ends at the first CR or LF, as on APRS-IS
   };
   // KISS byte stream from a TNC -> AX.25 frames (data frames on any port)
   A.kiss = onFrame => {
@@ -222,6 +222,8 @@
     const res = { ok: false, verified: false, denied: false, logresp: '', server: '', lines: [], log: [], frames: 0, error: '' };
     let ws, done = false, opened = false; const timers = [];
     const login = `user ${call} pass ${pass} vers ${VERS}${filter ? ' filter ' + filter : ''}`;
+    // one line each: a line break would start another command in the logged-in session
+    if (/[\r\n]/.test(login) || (packet && /[\r\n]/.test(packet))) { res.error = 'Refused: a line break in the packet or login.'; resolve(res); return; }
     const finish = err => { if (done) return; done = true; timers.forEach(clearTimeout); if (err) res.error = err; res.ok = !res.error && !res.denied; try { ws && ws.close(); } catch (e) { /* ignore */ } resolve(res); };
     try { ws = new WebSocket(url); } catch (e) { return finish('Could not open ' + url + ': ' + e.message); }
     res.log.push('> ' + login.replace(/pass \S+/, 'pass ' + pass));
@@ -259,7 +261,9 @@
   A.allowedServers = () => ({ servers: CFG.servers.slice(), net: CFG.net });
 
   const SYMS = [['House', '/', '-'], ['Car', '/', '>'], ['Person', '/', '['], ['Boat', '/', 's'], ['Antenna / base', '/', 'r'], ['Weather station', '/', '_']];
-  const esc = s => '"' + String(s).replace(/"/g, '""') + '"';
+  // a CSV cell: always quoted, and a leading = + - @ tab or CR made inert so a spreadsheet does not run it as a formula
+  const esc = s => { let t = String(s == null ? '' : s); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+  A.csvCell = esc;
   const hhmm = t => new Date(t).toISOString().slice(11, 19) + 'Z';
 
   K.registerApp({
@@ -443,7 +447,7 @@
       async function saveInbox() {
         if (!inbox.length) return; if (!(await V.ensure())) return;
         const n = 'Logs/aprs-messages.csv'; let t = V.has(n) ? K.unutf8((await V.get(n)).bytes) : 'time_utc,from,to,id,message\n';
-        for (const m of inbox.slice().reverse()) t += [new Date(m.t).toISOString(), m.from, m.to, m.id, esc(m.ctl ? m.ctl + ' ' + m.ctlId : m.text)].join(',') + '\n';
+        for (const m of inbox.slice().reverse()) t += [new Date(m.t).toISOString(), esc(m.from), esc(m.to), esc(m.id), esc(m.ctl ? m.ctl + ' ' + m.ctlId : m.text)].join(',') + '\n';
         await V.put(n, K.utf8(t), 'text/csv'); K.ui.toast('Saved to ' + n, 'ok');
       }
       const inboxPane = h('div', null,
@@ -468,7 +472,7 @@
         const p = A.parse(line); if (!p) return;
         rxCount++; heard.unshift({ t: Date.now(), via, p }); if (heard.length > 500) heard.pop();
         if (p.kind === 'message' && p.addressee === myCall() && !inbox.some(x => x.from === p.from && x.text === p.text && x.id === p.id && x.ctl === p.ctl)) {
-          inbox.unshift({ t: Date.now(), from: p.from, to: p.addressee, text: p.text, id: p.id, ctl: p.ctl, ctlId: p.ctlId, raw: p.raw });
+          inbox.unshift({ t: Date.now(), from: p.from, to: p.addressee, text: p.text, id: p.id, ctl: p.ctl, ctlId: p.ctlId, raw: p.raw }); if (inbox.length > 500) inbox.pop();   // heard over the air: capped like the heard list
           if (p.ctl === 'ack') sent.forEach(x => { if (x.id === p.ctlId && x.to === p.from.toUpperCase()) x.status = 'acked'; });
           drawInbox(); drawSent(); K.ui.toast('APRS message from ' + p.from + ' (by radio)', 'ok');
         }
