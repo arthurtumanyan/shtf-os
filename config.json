@@ -51,6 +51,7 @@
     "apps/camera",
     "apps/weather",
     "apps/aprs",
+    "apps/morse",
     "apps/clock",
     "apps/auth",
     "apps/system",
