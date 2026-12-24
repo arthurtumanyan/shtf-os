@@ -4,14 +4,14 @@ Copyright 2026 Scot D Forshaw. Licensed under the Apache License 2.0 (see `LICEN
 
 A browser-hosted "OS" in ONE html file: boot verifier, desktop, encrypted append-only vault,
 and first-party apps (Files, Text/HTML editor, Writer, Mail, Hex, Terminal, Images, Player, BASIC,
-Locator, Map, Weather, APRS, Messenger, Camera, Archive, Calendar, Contacts, Checklist, Clock,
+Locator, Map, Weather, APRS, Morse, Messenger, Camera, Archive, Calendar, Contacts, Checklist, Clock,
 Authenticator, System, and Host on the USB image). No third-party code. About 660 KB.
 
-Latest: **v0.12.1** updates the Messenger radio (clearer board screens, 10 % duty default, testing override). **v0.12.0** added the encrypted Messenger with a LoRa radio modem. See [v0.12.1 additions](#v0121-additions).
+Latest: **v0.13.0** adds Wi-Fi, power off and SSH for the USB image, a Paint-style Images editor, BASIC serial hex mode and a 915 MHz option for the radio modem. See [v0.13.0 additions](#v0130-additions). **v0.12.1** updated the Messenger radio and **v0.12.0** added the encrypted Messenger with a LoRa radio modem.
 
 <img src="shtf_screenshot.jpg" alt="SHTF OS desktop" width="100%">
 
-[User guide](docs/USER_GUIDE.md) · [Security policy](SECURITY.md) · [Releases](../../releases)
+[User guide](docs/USER_GUIDE.md) · [Roadmap](docs/ROADMAP.md) · [Security policy](SECURITY.md) · [Releases](../../releases)
 
 ## Use
 Open `dist/shtf-os.html` in Chrome / Edge (best) or Firefox / Safari. Compare the fingerprint on the
@@ -24,16 +24,25 @@ Keep copies of BOTH files on separate offline media. The OS file never changes; 
     node build.mjs            # release  -> dist/shtf-os.html (+ .sha256)
     node build.mjs --net      # network build -> dist/shtf-os-net.html
     node build.mjs --test     # adds test hooks -> dist/shtf-os.test.html (never ship)
+    node build.mjs --pack     # packed release -> dist/shtf-os-packed.html (fingerprint as shtf-os.html, ~36% of its size)
 First run generates `keys/signing.pem` (Ed25519). KEEP IT PRIVATE and back it up; delete it from any
 copy of this folder you share. Your own key => your own publisher fingerprint.
 Edit `config.json` for the module list and time sources (these also feed the CSP).
+`--pack` combines with `--net` and `--test`. A packed file holds the CSS and every module as one gzip
+stream written as 7-bit text; the boot verifier unpacks it with the browser's own DecompressionStream
+and checks every part against the same signed hashes before anything runs. It needs Chrome 80,
+Firefox 113 or Safari 16.4 or later; use the unpacked build for older browsers.
 
 ## Tests (need Chrome + python playwright)
     python3 test/t2_core.py   # crypto, vault tamper cases, TOTP RFC vectors, MIME, docx, sanitiser
+    python3 test/t33_morse.py # Morse: tables, timing, decoder under noise and fading, light, hand key, fake microphone
+    python3 test/t34_chinese_telegraph.py # Chinese telegraph code: both books, conversion, sent and read back as Morse
     python3 test/t3_ui.py     # end-to-end UI incl. drag-drop, save/reopen
     python3 test/t4_tamper.py # modified bundles must refuse to boot
+    python3 test/t25_packed.py # packed build: boots, and damaged or modified packs refuse to boot
     python3 test/t24_radio.py # Messenger radio (simulated modems)
     python3 test/t27_grids.py # UTM, MGRS, SK-42 and map sheets against PROJ and GeoTrans values
+    python3 test/t31_barometer.py # Weather barometer: sea-level reduction, 3-hour tendency, Zambretti outlook, log
     node test/modem/test_js.mjs && python3 test/modem/test_py.py   # modem protocol
 
 ## Vault format (SHTFVLT1)
@@ -54,6 +63,12 @@ or removal of the newest records.
 
 
 
+## v0.13.0 additions
+- **USB image:** a Wi-Fi picker in the Host app (scan, connect, forget; up to 8 saved networks, tried in order at boot), a power off button on the taskbar when the Host bridge is present, and SSH from the Terminal through a loopback-only `ttyd` gateway (`openssh-client` and `ttyd` are added to the image). Wi-Fi passphrases are stored as plain text on `SHTF_DATA`.
+- **Images:** a Paint-style editor (eraser, line, rectangle, ellipse, fill, picker, palette, select and crop, new blank picture).
+- **BASIC:** `OPEN "serial:baud:hex"` for binary protocols such as Icom CI-V, and the `civ_freq.bas` example.
+- **Radio firmware 0.3.0:** a 902-928 MHz (North America) image next to the 868 MHz one. The modem reports its band and Messenger follows it; the flasher page (`tools/heltec-modem/flasher`) asks which band. The 915 MHz image is untested on hardware.
+
 ## v0.12.1 additions
 - **Radio firmware 0.2.0** (`tools/heltec-modem/`): the board screens say what the single PRG button does (short press: next page; hold 1.5 s: the action shown at the bottom), and a Duty cycle page shows the limit and the rest still to run.
 - Radio presets now use 10 % duty, the limit of the 869.4 to 869.65 MHz band: a 0.6 s message is followed by a rest of about 6 s instead of 63 s.
@@ -63,7 +78,7 @@ or removal of the newest records.
 - **Messenger** app (Communications): end-to-end encrypted 160-character messages between SHTF OS users. Keys, contacts and messages live in the vault. Messages are sealed (X25519, HKDF-SHA256, AES-256-GCM) and can be handed over as a text code, a `.shtfmsg` file or a QR code, sent over a direct browser-to-browser link (WebRTC, set up by swapping an OFFER and an ANSWER code, optional STUN server in **Network**), or sent by radio. Receipts confirm delivery. Details: `docs/USER_GUIDE.md` 6.24 and `test/messenger/README.md`.
 - **Radio (LoRa)**: Messenger talks to a Heltec WiFi LoRa 32 V3 running the SHTF modem firmware over USB (Web Serial, Chrome or Edge). The board enforces licence-exempt 868 MHz bands, a power cap of 14 dBm and the duty-cycle limit. Firmware and build steps: `tools/heltec-modem/`. Flashing and use: `docs/RADIO_MODEM.md`. Protocol: `test/modem/README.md`.
 - `tools/stun-server.py`: a small STUN server (Python 3.5 or later) for direct links across the internet.
-- **BASIC**: an **Examples** menu with `invaders.bas` and `asteroid_blast.bas` built into the signed bundle.
+- **BASIC**: an **Examples** menu with `invaders.bas`, `asteroid_blast.bas` and `civ_freq.bas` built into the signed bundle.
 - Status: Messenger is new and experimental. It has not had an independent security review, has no forward secrecy, direct links show each side's network address to the other, and groups are not in yet. Chrome and Edge are tested; Firefox and Safari are not (they have no Web Serial, so no radio).
 
 
@@ -127,7 +142,7 @@ or removal of the newest records.
 
 
 ## v0.5 additions
-- **Weather** app: Open-Meteo by default (free, no key). Search by city, airport code (IATA/ICAO, built-in table, works offline), lat,lon or Maidenhead locator; or use browser location or the Locator's latest position. Forecast and place-search hosts are settings but only hosts present in the signed Content-Security-Policy work; add more at build time with `--weather-host=HOST --geo-host=HOST`. Only coordinates rounded to about 1 km are sent, and only when you press Get weather.
+- **Weather** app: Open-Meteo by default (free, no key). Search by city, airport code (IATA/ICAO, built-in table, works offline), lat,lon or Maidenhead locator; or use browser location or the Locator's latest position. Forecast and place-search hosts are settings but only hosts present in the signed Content-Security-Policy work; add more at build time with `--weather-host=HOST --geo-host=HOST`. Only coordinates rounded to about 1 km are sent, and only when you press Get weather. Its Barometer section works with no internet: typed readings (hPa, mmHg or inHg, reduced to sea level from the altitude), the 3-hour tendency and a Zambretti outlook, logged to `Logs/pressure.csv`.
 - Credits and copyright in the boot screen, About (System app), signed manifest, page metadata and every source file.
 
 
