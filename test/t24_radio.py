@@ -34,7 +34,7 @@ async def main():
         # connect; the first two HELLOs are lost (board still starting)
         await B.evaluate('__sim.ignoreHello=2'); await connect(B)
         t = await T.dlg_text(B)
-        chk('radio connects after lost HELLOs, shows board and firmware', 'Heltec' in t and '0.2.0' in t, t)
+        chk('radio connects after lost HELLOs, shows board and firmware', 'Heltec' in t and '0.3.0' in t, t)
         chk('DTR/RTS released so the board is not held in reset', await B.evaluate('JSON.stringify(__sim.signals)') == '{"dataTerminalReady":false,"requestToSend":false}')
         chk('standard preset applied: 869.525 MHz, SF9, duty 10 %', 'In use: 869.525 MHz, SF9, 125 kHz, 14 dBm, duty 10 %' in t, t)
         chk('airtime and rest shown', re.search(r'About 0\.6 to 1\.2 s on air', t) is not None, t)

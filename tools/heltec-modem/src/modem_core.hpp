@@ -9,7 +9,7 @@
 
 namespace shtf {
 
-static const uint8_t PROTO = 1, FW_MAJOR = 0, FW_MINOR = 2, FW_PATCH = 0, BOARD_HELTEC_V3 = 1;
+static const uint8_t PROTO = 1, FW_MAJOR = 0, FW_MINOR = 3, FW_PATCH = 0, BOARD_HELTEC_V3 = 1;
 static const size_t MAX_PAYLOAD = 256, MAX_FRAME = 255;
 enum Cmd : uint8_t { C_HELLO = 1, C_CONFIG = 2, C_TX = 3, C_STATUS = 4, C_RX_ON = 5 };
 enum Rsp : uint8_t { RSP_OK = 0x80, RSP_HELLO_ACK = 0x81, RSP_CONFIG_OK = 0x82, RSP_TX_DONE = 0x83, RSP_TX_REFUSED = 0x84, RSP_STATUS = 0x85, RSP_ERROR = 0x8F, RSP_RX = 0x90, RSP_TEST = 0x91 };

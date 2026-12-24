@@ -7,7 +7,7 @@
   function push(bytes) { if (sim.waiting) { const w = sim.waiting; sim.waiting = null; w({ done: false, value: bytes }); } else sim.queue.push(bytes); }
   function handle(f) {
     const p = f.payload;
-    if (f.type === C.HELLO) { if (sim.ignoreHello > 0) { sim.ignoreHello--; return; } out(R.HELLO_ACK, f.seq, [1, 0, 2, 0, 1, (sim.caps >> 8) & 255, sim.caps & 255, 255]); }
+    if (f.type === C.HELLO) { if (sim.ignoreHello > 0) { sim.ignoreHello--; return; } out(R.HELLO_ACK, f.seq, [1, 0, 3, 0, 1, (sim.caps >> 8) & 255, sim.caps & 255, 255]); }
     else if (f.type === C.CONFIG) {
       const c = D.readCfg(p), r = D.checkConfig(c, D.regionOf(sim.caps));
       if (!r.ok) return out(R.ERROR, f.seq, [r.code, f.type]);

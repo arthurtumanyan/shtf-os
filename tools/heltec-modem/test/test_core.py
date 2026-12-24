@@ -20,7 +20,7 @@ def frames(out):
 def H(t, seq, pl=b''): return 'H ' + m.encode(t, seq, pl).hex()
 std = dict(freqKHz=869525, bw=1, sf=9, cr=5, power=14, sync=0x5A, preamble=8, duty=10)
 # hello
-f = frames(Sim().run([H(1, 5, b'\x01')])); ok(f == [(0x81, 5, bytes([1, 0, 2, 0, 1, 0, 7, 255]))], 'hello ack')
+f = frames(Sim().run([H(1, 5, b'\x01')])); ok(f == [(0x81, 5, bytes([1, 0, 3, 0, 1, 0, 7, 255]))], 'hello ack')
 f = frames(Sim().run([H(1, 5, b'')])); ok(f[0][0] == 0x8F and f[0][2][0] == 2, 'hello wrong length')
 # config, then tx within duty; second tx refused until rest has passed
 fr = bytes(range(117)); air = round(m.airtime_ms(std, 117)); rest = m.rest_ms(air, 10)

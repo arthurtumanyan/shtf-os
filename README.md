@@ -7,11 +7,11 @@ and first-party apps (Files, Text/HTML editor, Writer, Mail, Hex, Terminal, Imag
 Locator, Map, Weather, APRS, Messenger, Camera, Archive, Calendar, Contacts, Checklist, Clock,
 Authenticator, System, and Host on the USB image). No third-party code. About 660 KB.
 
-Latest: **v0.12.1** updates the Messenger radio (clearer board screens, 10 % duty default, testing override). **v0.12.0** added the encrypted Messenger with a LoRa radio modem. See [v0.12.1 additions](#v0121-additions).
+Latest: **v0.13.0** adds Wi-Fi, power off and SSH for the USB image, a Paint-style Images editor, BASIC serial hex mode and a 915 MHz option for the radio modem. See [v0.13.0 additions](#v0130-additions). **v0.12.1** updated the Messenger radio and **v0.12.0** added the encrypted Messenger with a LoRa radio modem.
 
 <img src="shtf_screenshot.jpg" alt="SHTF OS desktop" width="100%">
 
-[User guide](docs/USER_GUIDE.md) · [Security policy](SECURITY.md) · [Releases](../../releases)
+[User guide](docs/USER_GUIDE.md) · [Roadmap](docs/ROADMAP.md) · [Security policy](SECURITY.md) · [Releases](../../releases)
 
 ## Use
 Open `dist/shtf-os.html` in Chrome / Edge (best) or Firefox / Safari. Compare the fingerprint on the
@@ -52,6 +52,12 @@ or removal of the newest records.
 - Writer is basic (no tables/images/links). Docx lists are text-prefixed, not Word numbering.
 
 
+
+## v0.13.0 additions
+- **USB image:** a Wi-Fi picker in the Host app (scan, connect, forget; up to 8 saved networks, tried in order at boot), a power off button on the taskbar when the Host bridge is present, and SSH from the Terminal through a loopback-only `ttyd` gateway (`openssh-client` and `ttyd` are added to the image). Wi-Fi passphrases are stored as plain text on `SHTF_DATA`.
+- **Images:** a Paint-style editor (eraser, line, rectangle, ellipse, fill, picker, palette, select and crop, new blank picture).
+- **BASIC:** `OPEN "serial:baud:hex"` for binary protocols such as Icom CI-V, and the `civ_freq.bas` example.
+- **Radio firmware 0.3.0:** a 902-928 MHz (North America) image next to the 868 MHz one. The modem reports its band and Messenger follows it; the flasher page (`tools/heltec-modem/flasher`) asks which band. The 915 MHz image is untested on hardware.
 
 ## v0.12.1 additions
 - **Radio firmware 0.2.0** (`tools/heltec-modem/`): the board screens say what the single PRG button does (short press: next page; hold 1.5 s: the action shown at the bottom), and a Duty cycle page shows the limit and the rest still to run.

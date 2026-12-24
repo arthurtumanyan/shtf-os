@@ -1,6 +1,6 @@
 # SHTF OS User Guide
 
-**Version 0.12.1** · © 2026 Scot D Forshaw · Apache-2.0 · Toridion
+**Version 0.13.0** · © 2026 Scot D Forshaw · Apache-2.0 · Toridion
 
 SHTF OS is a small, signed, self-contained "operating system" that runs in a web browser. It is one HTML file. You open it, check that it is genuine, unlock an encrypted vault, and work with a set of built-in apps. It is designed for the day your normal computer, network or cloud account is gone: ransomware, fire, theft, a hack.
 
@@ -339,9 +339,10 @@ Appears only when SHTF OS runs from the SHTF OS USB image (served at `http://127
 - **Wi-Fi** (when the computer has a Wi-Fi adapter): **Scan for networks** lists what is in range with signal strength. **Connect** asks for the passphrase (8 to 63 characters), saves the network and joins it straight away; the result is shown when the join succeeds or fails. **Add hidden network…** takes a name you type. Saved networks are listed in the order they are tried, the one you connected last first, and each has **Forget**. Up to 8 networks are kept. They are stored as plain text in `wifi.conf` on `SHTF_DATA`, so the stick reconnects at boot: remove that file before giving the stick to anyone.
 - **Ping**: a host name or IP address, 1 to 5 packets. The **Gateway** button fills in the default gateway.
 - **Diagnostics**: a text report for bug reports (versions, wireless modules, PCI IDs, interfaces, recent logs). Wi-Fi passwords are never included. **Copy**, **Download**, or **Save to vault**.
+- **SSH**: the Terminal's **SSH…** button uses the image (see Terminal).
 - **Power**: **Restart** and **Power off**. If a vault has unsaved changes the app offers to save first. The image then unmounts the data partition cleanly before it powers off.
 
-The app talks only to the image on this computer, with a per-boot token. See the host bridge section of the image's README for what it allows.
+A **Power off** button also sits on the taskbar whenever the image's host bridge is present. The app talks only to the image on this computer, with a per-boot token. See the host bridge section of the image's README for what it allows.
 
 ### 6.24 Messenger
 
