@@ -2,7 +2,7 @@
 'use strict';
 // Morse code: send text as sound, light or a .wav file; read it from an audio input, a recording or a hand key.
 // Works offline. Timing and the international table follow Recommendation ITU-R M.1677-1; the Russian table is the
-// usual Russian one, including its own full stop, comma and exclamation mark.
+// usual Russian one, including its own full stop, comma and exclamation mark. Chinese goes as four-figure groups (lib-ctc.js).
 (() => {
   const K = SHTF, { h } = K;
   const M = K.morse = {};
@@ -280,9 +280,40 @@
       const tablePane = h('div', null, chart('International', M.tables.latin), chart('Russian', M.tables.russian), chart('Procedure signals (sent as one letter)', PROSIGNS),
         h('div', { class: 'mut', style: small }, 'A dash is three dots long. Leave one dot between the parts of a letter, three dots between letters and seven between words.'));
 
+      // ---------- CHINESE TELEGRAPH CODE (lib-ctc.js) ----------
+      const book = h('select', { class: 'inp', 'aria-label': 'Code book', style: { width: 'auto' } }, h('option', { value: 'mainland' }, 'Mainland book (simplified)'), h('option', { value: 'taiwan' }, 'Taiwan book (traditional)'));
+      const short = h('input', { type: 'checkbox' }), area = (cls, rows, ph) => h('textarea', { class: 'inp ' + cls, rows, spellcheck: false, placeholder: ph, style: { width: '100%', fontSize: '16px', marginTop: '6px' } });
+      const han = area('ctchan', 3, 'Chinese characters'), groups = area('mono ctcgroups', 3, 'Four-figure groups, for example 0022 2429');
+      const pairs = h('div', { class: 'ctcpairs', style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: '2px 10px', margin: '8px 0' } });
+      // every character with its code, and what the same code means in the other book when that differs
+      const drawPairs = list => {
+        const other = K.ctc.books[book.value === 'mainland' ? 'taiwan' : 'mainland']; K.clear(pairs);
+        for (const x of list) { const alt = /^\d{4}$/.test(x.code) && other[+x.code]; pairs.append(h('div', { class: 'row' }, h('b', { style: { fontSize: '20px' } }, x.text || '?'), h('span', { class: 'mono' }, x.code || 'no code'), alt && alt !== x.text ? h('span', { class: 'mut', title: 'The same code in the other book' }, alt) : null)); }
+      };
+      const fromHan = () => {
+        const list = K.ctc.encode(han.value, book.value), none = [...new Set(list.filter(x => !x.code).map(x => x.text))], words = list.some(x => /[A-Z]/.test(x.text)), s = list.map(x => x.code).filter(Boolean).join(' ');
+        groups.value = short.checked && !words ? K.ctc.toShort(s) : s; drawPairs(list);
+        if (none.length) say(`No code in this book for: ${none.join(' ')}. Left out.${none.some(x => /\d/.test(x)) ? ' Write figures as characters: 三 for 3.' : ''}`, 'bad');
+        else say(short.checked && words ? 'Full figures used: short figures cannot be told from Latin letters.' : '', 'warn');
+      };
+      const fromGroups = () => {
+        const list = K.ctc.decode(short.checked ? K.ctc.fromShort(groups.value.toUpperCase()) : groups.value, book.value), bad = list.filter(x => !x.text).map(x => x.code);
+        han.value = list.map(x => !x.text ? `[${x.code}]` : /[A-Z]/.test(x.text) ? ` ${x.text} ` : x.text).join('').trim(); drawPairs(list);
+        say(bad.length ? 'Not in this book, or damaged: ' + bad.join(' ') : '', 'warn');
+      };
+      let convert = fromHan;             // the side typed in last is the one kept when the book or the figures change
+      han.addEventListener('input', () => { convert = fromHan; convert(); }); groups.addEventListener('input', () => { convert = fromGroups; convert(); });
+      [book, short].forEach(e => e.addEventListener('change', () => convert()));
+      const chinesePane = h('div', null,
+        h('div', { class: 'row', style: wrap }, book, h('label', { class: 'row', style: { gap: '4px' }, title: '1 A, 2 U, 3 V, 7 B, 8 D, 9 N, 0 T' }, short, 'Short figures')), han, groups,
+        h('div', { class: 'row', style: wrap }, h('button', { class: 'btn pri', onclick: () => { text.value = groups.value; showTab('Send'); } }, 'Put in Send'),
+          h('button', { class: 'btn', onclick: () => { groups.value = out.value; convert = fromGroups; convert(); } }, 'Take from Read')),
+        pairs,
+        h('div', { class: 'mut', style: small }, 'Type on either side. Both ends must use the same book: a grey character is what the code means in the other one. Punctuation has no code here. Words with Latin letters, such as callsigns, are sent as they are.'));
+
       // ---------- layout ----------
-      const panes = { Send: sendPane, Read: readPane, Table: tablePane }, tbtn = {};
-      const showTab = n => { for (const k in panes) { panes[k].style.display = k === n ? '' : 'none'; tbtn[k].classList.toggle('pri', k === n); } say(''); if (n === 'Send') preview(); };
+      const panes = { Send: sendPane, Read: readPane, Chinese: chinesePane, Table: tablePane }, tbtn = {};
+      const showTab = n => { for (const k in panes) { panes[k].style.display = k === n ? '' : 'none'; tbtn[k].classList.toggle('pri', k === n); } say(''); if (n === 'Send') preview(); if (n === 'Chinese') convert(); };
       const tabs = h('div', { class: 'row', style: { gap: '6px' } }, ...Object.keys(panes).map(k => (tbtn[k] = h('button', { class: 'btn', onclick: () => showTab(k) }, k))));
       win.body.append(h('div', { class: 'locbody', style: { padding: '10px 14px', overflow: 'auto' } }, tabs, status, ...Object.values(panes)));
       win.cleanup(() => { stopSend(); stopReading(); });
