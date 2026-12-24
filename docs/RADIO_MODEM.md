@@ -70,12 +70,29 @@ Both ends need the same radio settings. The standard preset is 869.525 MHz, SF9,
 
 Sealed messages must never be sent on amateur-radio frequencies. Check the rules for licence-exempt devices where you are.
 
+## Boards with RNode firmware
+
+Messenger also works with a board running RNode firmware (the firmware Reticulum uses), version 1.52 or later: for example a LilyGO T-Deck, T3-S3 or T-Beam, a Heltec V3 or V4, or a RAK4631. Nothing needs to be flashed if RNode firmware is already on it, and SHTF OS changes nothing stored on the board. **Connect radio** finds out which firmware the board has and shows the board and firmware version.
+
+* An RNode only talks to other RNodes. The firmware fixes its sync word, so it cannot hear boards with the SHTF modem firmware and they cannot hear it. Both ends need RNode firmware and the same settings.
+* The RNode sends whatever it is told, so SHTF OS keeps the limits itself. Settings outside the bands and power cap above are never sent to the board. After each message SHTF OS keeps the same rest the SHTF modem keeps, worked out from the air time the RNode really uses.
+* As a second guard, SHTF OS sets the RNode's own one-hour air-time limit to the band's share (10 % for the standard preset), so the board itself holds packets back if more is ever sent. The Radio dialog shows the air time the RNode has counted over the last hour.
+* The rest carries on across a disconnect, a reconnect or a change of settings.
+* **Disconnect** switches the RNode's radio off and tells it the host has gone, as Reticulum does. Anything still queued in the board is not sent.
+* The bench-testing box and the PRG test message belong to the SHTF modem and are not shown for an RNode.
+* Reticulum uses the same sync word. Reticulum nodes on the same channel and settings receive these packets but cannot read them, and Messenger counts Reticulum packets as "not for you" and throws them away. To keep the two apart, use a channel your local Reticulum network does not use.
+* A board built for 915 MHz (such as the 915 MHz T3-S3) tunes to 868 MHz, but its antenna and filter are matched for 915 MHz, so it reaches less far. SHTF OS still only uses the 868 MHz channels.
+
+The protocol details are in `test/modem/README.md`.
+
 ## Troubleshooting
 
 | Problem | What to try |
 |---|---|
 | No port in the chooser | Another cable. Close other programs that use the port (Arduino IDE, a serial monitor). Install the CP210x driver. |
-| "That device did not answer as an SHTF radio modem" | The firmware is not on the board, or it is still starting. Reflash, press RST, try again. |
+| "That device did not answer as an SHTF radio modem or an RNode" | The firmware is not on the board, or it is still starting. Reflash, press RST, try again. |
+| "This RNode firmware is older than 1.52" | Update the RNode firmware with `rnodeconf --update`. |
+| "The RNode did not take the radio settings" | The board answered with another value than SHTF OS sent, so it is not used. `rnodeconf --info` shows what the board supports. |
 | Connected, but nothing is received | Both boards need the same settings and the same firmware. Check the Radio dialog on both. Boards running MeshCore or Meshtastic use other settings and will not hear this. |
 | "The radio is resting" | The duty-cycle limit. Wait the time shown. |
 | Browser has no Radio button | Radio needs Chrome or Edge. |
