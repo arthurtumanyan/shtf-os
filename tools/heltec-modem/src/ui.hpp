@@ -52,7 +52,11 @@ class Ui {
       case S_ACTIVITY: activityScreen(now, m); break;
       case S_HELP1: page("HELP 1/3  Buttons", "PRG short: next page", "PRG hold: the action", "  named at the bottom", "RST: restart board"); break;
       case S_HELP2: page("HELP 2/3  Connect", "In Chrome, SHTF OS:", "Messenger > Radio >", "Connect radio; pick", "usbserial. Same both."); break;
+#ifdef SHTF_REGION_US
+      case S_HELP3: page("HELP 3/3  Rules", "Sealed messages only", "on the 915 MHz free", "channel, never on ham", "bands. 14 dBm max."); break;
+#else
       case S_HELP3: page("HELP 3/3  Rules", "Sealed messages only", "on exempt 868 MHz", "channels, not on ham", "bands. Radio rests."); break;
+#endif
       default: about(); break;
     }
     footer();
@@ -119,6 +123,9 @@ class Ui {
   void about() {
     char b[32]; title("About");
     line(0, "SHTF OS radio modem"); snprintf(b, sizeof b, "FW %u.%u.%u  proto %u", FW_MAJOR, FW_MINOR, FW_PATCH, PROTO); line(1, b);
+#ifdef SHTF_REGION_US
+    line(2, "Region: 902-928 MHz");
+#endif
     line(2, "Heltec LoRa 32 V3"); line(3, "Apache-2.0  SHTF OS");
   }
   U8G2_SSD1306_128X64_NONAME_F_SW_I2C d_;

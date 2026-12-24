@@ -25,18 +25,21 @@ inline uint16_t crc16(const uint8_t* b, size_t n) {
 }
 static const float BW_KHZ[4] = { 62.5f, 125.0f, 250.0f, 500.0f };
 struct Band { uint32_t lo, hi; uint16_t cap; };
-static const Band BANDS[3] = { { 868000, 868600, 10 }, { 868700, 869200, 1 }, { 869400, 869650, 100 } };
+static const uint16_t CAP_REGION_US = 16;   // caps bit: the firmware is the 902-928 MHz (North America) build. Absent = the 868 MHz (UK/EU) build.
+static const Band BANDS_EU[3] = { { 868000, 868600, 10 }, { 868700, 869200, 1 }, { 869400, 869650, 100 } };
+static const Band BANDS_US[1] = { { 902000, 928000, 1000 } };   // no duty-cycle limit in the band; 14 dBm is still the ceiling
 
-inline const Band* bandOf(uint32_t f, uint8_t bw) {
+inline const Band* bandOf(uint32_t f, uint8_t bw, bool us = false) {
   if (bw > 3) return nullptr;
   double half = BW_KHZ[bw] / 2.0;
-  for (const Band& b : BANDS) if ((double)f - half >= b.lo && (double)f + half <= b.hi) return &b;
+  const Band* bands = us ? BANDS_US : BANDS_EU; const int n = us ? 1 : 3;
+  for (int i = 0; i < n; i++) if ((double)f - half >= bands[i].lo && (double)f + half <= bands[i].hi) return &bands[i];
   return nullptr;
 }
 // 0 = fine (duty is clamped in place), else an Err code.
-inline uint8_t checkConfig(Config& c) {
+inline uint8_t checkConfig(Config& c, bool us = false) {
   if (c.bw > 3) return E_RANGE;
-  const Band* b = bandOf(c.freqKHz, c.bw); if (!b) return E_FREQ;
+  const Band* b = bandOf(c.freqKHz, c.bw, us); if (!b) return E_FREQ;
   if (c.sf < 7 || c.sf > 12 || c.cr < 5 || c.cr > 8 || c.power < 2 || c.power > 14 || c.preamble < 6 || c.preamble > 32 || c.duty < 1 || c.duty > 1000) return E_RANGE;
   if (c.sync == 0x12 || c.sync == 0x34 || c.sync == 0x2B) return E_SYNC;
   if (c.duty > b->cap) c.duty = b->cap;
@@ -143,7 +146,7 @@ class Modem {
         if (n != 12) return err(seq, E_LENGTH, type);
         Config c; c.freqKHz = ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3];
         c.bw = p[4]; c.sf = p[5]; c.cr = p[6]; c.power = (int8_t)p[7]; c.sync = p[8]; c.preamble = p[9]; { uint16_t d = (uint16_t)((p[10] << 8) | p[11]); c.noDuty = (d & 0x8000) != 0; c.duty = d & 0x7FFF; }
-        uint8_t e = checkConfig(c); if (e) return err(seq, e, type);
+        uint8_t e = checkConfig(c, (caps_ & CAP_REGION_US) != 0); if (e) return err(seq, e, type);
         if (!radio_.configure(c)) { configured_ = false; return err(seq, E_RADIO, type); }
         cfg_ = c; configured_ = true; if (c.noDuty) started_ = false;   // override: any rest still running is dropped
          rxOn_ = true; radio_.listen();

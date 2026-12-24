@@ -36,8 +36,15 @@ small,.mut{color:var(--mut)}
 <p class="sub">Write the SHTF OS modem firmware to a Heltec WiFi LoRa 32 V3 from this page. Nothing is uploaded; the firmware is inside this file and goes straight to your board over USB.</p>
 
 <div class="card">
-  <div><b>Firmware</b> <code>shtf-modem-heltec-v3-@@VERSION@@.bin</code> &nbsp;<small>(@@SIZE@@ bytes, SHTF OS release @@RELEASE@@)</small></div>
-  <div style="margin-top:8px"><small>SHA-256 published with the release:</small><div class="hash" id="pub">@@SHA@@</div></div>
+  <div><b>Which band will you use it on?</b></div>
+  <label class="chk"><input type="radio" name="region" value="eu"> UK / Europe: 868 MHz</label>
+  <label class="chk" id="usopt"><input type="radio" name="region" value="us"> North America: 902-928 MHz</label>
+  <small>Choose the band your board was sold for. The firmware for one band refuses the other band's channels, and a board built for the wrong band will not work well and may be damaged by a long transmission. SHTF OS notices which one you flashed.</small>
+</div>
+
+<div class="card" id="fwcard" hidden>
+  <div><b>Firmware</b> <code id="fname"></code> &nbsp;<small id="fsize"></small></div>
+  <div style="margin-top:8px"><small>SHA-256 published with the release:</small><div class="hash" id="pub"></div></div>
   <div style="margin-top:8px"><small>SHA-256 of the firmware in this page, worked out just now:</small><div class="hash" id="calc">checking…</div></div>
   <div id="vstat" style="margin-top:6px"></div>
   <small>Compare the first line with the <code>.sha256</code> file on the <a href="https://github.com/forshaws/shtf-os/releases/tag/@@RELEASE_TAG@@" target="_blank" rel="noopener">GitHub release</a> before you flash.</small>
@@ -56,7 +63,7 @@ small,.mut{color:var(--mut)}
 </div>
 
 <div class="card">
-  <div class="row"><button id="go" type="button">Flash the board</button><span id="chip" class="mut"></span></div>
+  <div class="row"><button id="go" type="button" disabled>Flash the board</button><span id="chip" class="mut"></span></div>
   <label class="chk"><input type="checkbox" id="erase"> Erase the whole flash first (removes anything else on the board)</label>
   <div class="bar"><i id="pb"></i></div>
   <div id="status" class="mut">Ready.</div>
@@ -83,32 +90,41 @@ small,.mut{color:var(--mut)}
 <script>
 (function(){
 "use strict";
-var FW_B64="@@FW_B64@@", PUBLISHED="@@SHA@@";
+var IMAGES={eu:{b64:"@@FW_B64@@",sha:"@@SHA@@",size:@@SIZE@@,name:"shtf-modem-heltec-v3-@@VERSION@@.bin"},us:{b64:"@@US_B64@@",sha:"@@US_SHA@@",size:@@US_SIZE@@,name:"shtf-modem-heltec-v3-us-@@VERSION@@.bin"}};
+var RELEASE="@@RELEASE@@";
 var $=function(i){return document.getElementById(i)};
 var logEl=$("log"), statusEl=$("status"), pb=$("pb"), go=$("go");
 function log(s){logEl.hidden=false;logEl.textContent+=s+"\n";logEl.scrollTop=logEl.scrollHeight}
 function status(s,c){statusEl.textContent=s;statusEl.className=c||"mut"}
 function b64(s){var b=atob(s),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
 function hex(buf){return Array.prototype.map.call(new Uint8Array(buf),function(x){return("0"+x.toString(16)).slice(-2)}).join("")}
-var fw=b64(FW_B64), good=false;
+var fw=null, good=false, region=null;
+if(!IMAGES.us.b64){$("usopt").style.display="none"}
 if(!("serial" in navigator)){$("support").hidden=false;go.disabled=true}
-(async function(){
+async function pick(r){
+  region=r;good=false;fw=null;go.disabled=true;var im=IMAGES[r];
+  $("fwcard").hidden=false;$("fname").textContent=im.name;$("fsize").textContent="("+im.size+" bytes, SHTF OS release "+RELEASE+")";
+  $("pub").textContent=im.sha;$("calc").textContent="checking…";$("vstat").textContent="";
   try{
-    var h=hex(await crypto.subtle.digest("SHA-256",fw));
+    var data=b64(im.b64), h=hex(await crypto.subtle.digest("SHA-256",data));
+    if(region!==r)return;
     $("calc").textContent=h;
-    good=(h===PUBLISHED);
+    good=(h===im.sha);
     $("vstat").innerHTML=good?'<span class="ok">The two match.</span>':'<span class="bad">They do not match. Do not flash. Download the page again from the official site.</span>';
-    if(!good)go.disabled=true;
-  }catch(e){$("calc").textContent="could not check ("+e.message+")";$("vstat").innerHTML='<span class="warn">This page could not check the firmware. It needs a secure (https) page.</span>';go.disabled=true}
-})();
+    if(good){fw=data;go.disabled=!("serial" in navigator)}
+  }catch(e){$("calc").textContent="could not check ("+e.message+")";$("vstat").innerHTML='<span class="warn">This page could not check the firmware. It needs a secure (https) page.</span>'}
+}
+Array.prototype.forEach.call(document.getElementsByName("region"),function(el){el.addEventListener("change",function(){if(el.checked)pick(el.value)})});
 var term={clean:function(){},writeLine:function(s){log(s)},write:function(s){log(s)}};
 go.addEventListener("click",async function(){
-  if(!good)return;
+  if(!good||!fw)return;
   var transport=null,loader=null;
   go.disabled=true;pb.style.width="0";logEl.textContent="";$("chip").textContent="";
   try{
     status("Choose the board in the list that appears…");
     var port=await navigator.serial.requestPort();
+    var pi=(port.getInfo&&port.getInfo())||{};
+    if(pi.usbVendorId!==0x10c4&&!confirm("This device does not look like a Heltec WiFi LoRa 32 V3 (its USB chip is not the Silicon Labs CP210x that the V3 uses). Flash it anyway? Choose Cancel if you are not sure."))throw new Error("Cancelled. Nothing was written.");
     transport=new ESPTOOL.Transport(port,false);
     loader=new ESPTOOL.ESPLoader({transport:transport,baudrate:460800,romBaudrate:115200,terminal:term});
     status("Connecting…");
@@ -128,7 +144,7 @@ go.addEventListener("click",async function(){
     log(String(e&&e.stack||e));
   }finally{
     try{if(transport)await transport.disconnect()}catch(_){}
-    go.disabled=!good;
+    go.disabled=!(good&&fw);
   }
 });
 })();
