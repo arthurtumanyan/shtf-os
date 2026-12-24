@@ -18,6 +18,7 @@
   ],
   "examples": [
     "examples/invaders.bas",
+    "examples/civ_freq.bas",
     "examples/asteroid_blast.bas"
   ],
   "modules": [

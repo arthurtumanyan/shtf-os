@@ -196,7 +196,7 @@ Four ways to connect:
 
 An image viewer. Toolbar: **Open, Fit, 1:1**, zoom in and out, **Rotate, Edit, Download**, and next/previous. Scroll to zoom.
 
-**Edit** (png, jpg, webp, gif, bmp and avif, up to 24 megapixels) opens basic tools on the picture: **Pencil** (colour and width), **Text** (click where it goes), **Invert**, **Grey**, **Bright +/−**, **Contrast +/−**, **Rotate**, and **Undo** (Ctrl+Z). **Save** replaces the file (the old version stays in the vault history); **Save as…** writes a new file. A gif is edited as its first frame. **Done** returns to the viewer.
+**Edit** (png, jpg, webp, gif, bmp and avif, up to 24 megapixels) opens basic tools on the picture: **Pencil**, **Eraser** (paints white), **Line**, **Rectangle** and **Ellipse** (outline or filled), **Fill**, **Picker** (takes a colour from the picture), **Select** then **Crop** (drag a box, then press Crop), a colour palette and width, **Text** (click where it goes), **Invert**, **Grey**, **Bright +/−**, **Contrast +/−**, **Rotate**, and **Undo** (Ctrl+Z). **Save** replaces the file (the old version stays in the vault history); **Save as…** writes a new file. **New** starts a blank white picture of a size you choose (up to 4000 × 4000); use **Save as…** to keep it. A gif is edited as its first frame. **Done** returns to the viewer.
 
 ### 6.7 Player
 
@@ -206,7 +206,7 @@ An audio player. **Open** a file or **Refresh** the playlist built from audio fi
 
 A BASIC interpreter and editor. Toolbar: **Open, Examples, Save, Save as, Renumber, Clear output, Help, Run, Stop**. Programs save as `.bas`. Click **Help** for the language reference.
 
-**Examples** lists the programs built into SHTF OS: `invaders.bas` and `asteroid_blast.bas`. **Open** puts a copy in the editor, **Run** plays it, and **Save as** keeps your own copy in a vault. Both games use the arrow keys or A and D to turn or move, W or the up arrow to thrust (asteroids), Space to fire and Q to quit. The examples are part of the signed bundle.
+**Examples** lists the programs built into SHTF OS: `invaders.bas`, `asteroid_blast.bas` and `civ_freq.bas` (reads an Icom radio's frequency over a serial port in hex mode). **Open** puts a copy in the editor, **Run** plays it, and **Save as** keeps your own copy in a vault. The two games use the arrow keys or A and D to turn or move, W or the up arrow to thrust (asteroids), Space to fire and Q to quit. The examples are part of the signed bundle.
 
 Programs can be numbered (`10 PRINT "HI"`) or unnumbered with labels (`start:` ... `GOTO start`). Do not mix the two. Label names cannot be BASIC words such as LOOP.
 
