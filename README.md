@@ -4,7 +4,7 @@ Copyright 2026 Scot D Forshaw. Licensed under the Apache License 2.0 (see `LICEN
 
 A browser-hosted "OS" in ONE html file: boot verifier, desktop, encrypted append-only vault,
 and first-party apps (Files, Text/HTML editor, Writer, Mail, Hex, Terminal, Images, Player, BASIC,
-Locator, Map, Weather, APRS, Messenger, Camera, Archive, Calendar, Contacts, Checklist, Clock,
+Locator, Map, Weather, APRS, Morse, Messenger, Camera, Archive, Calendar, Contacts, Checklist, Clock,
 Authenticator, System, and Host on the USB image). No third-party code. About 660 KB.
 
 Latest: **v0.13.0** adds Wi-Fi, power off and SSH for the USB image, a Paint-style Images editor, BASIC serial hex mode and a 915 MHz option for the radio modem. See [v0.13.0 additions](#v0130-additions). **v0.12.1** updated the Messenger radio and **v0.12.0** added the encrypted Messenger with a LoRa radio modem.
@@ -30,6 +30,7 @@ Edit `config.json` for the module list and time sources (these also feed the CSP
 
 ## Tests (need Chrome + python playwright)
     python3 test/t2_core.py   # crypto, vault tamper cases, TOTP RFC vectors, MIME, docx, sanitiser
+    python3 test/t33_morse.py # Morse: tables, timing, decoder under noise and fading, light, hand key, fake microphone
     python3 test/t3_ui.py     # end-to-end UI incl. drag-drop, save/reopen
     python3 test/t4_tamper.py # modified bundles must refuse to boot
     python3 test/t24_radio.py # Messenger radio (simulated modems)
