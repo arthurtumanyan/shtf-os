@@ -16,11 +16,14 @@
   const BW_KHZ = [62.5, 125, 250, 500];
   const MAX_POWER_DBM = 14, MIN_POWER_DBM = 2;
   // Licence-exempt sub-bands the modem will use (UK IR 2030 / EU 868 MHz): kHz range and the duty-cycle cap in permille.
-  const BANDS = [
+  const BANDS_EU = [
     { name: '868.0-868.6 MHz', lo: 868000, hi: 868600, cap: 10 },    // 1 %
     { name: '868.7-869.2 MHz', lo: 868700, hi: 869200, cap: 1 },     // 0.1 %
     { name: '869.4-869.65 MHz', lo: 869400, hi: 869650, cap: 100 },  // 10 %
   ];
+  // North America: 902-928 MHz (US 47 CFR 15.247, Canada RSS-247), no duty-cycle limit (cap 1000 = 100 %). Needs the 915 MHz modem firmware.
+  const BANDS_US = [{ name: '902-928 MHz', lo: 902000, hi: 928000, cap: 1000 }];
+  const BANDS = BANDS_EU;
   const RESERVED_SYNC = [0x12, 0x34, 0x2B];   // private LoRa, LoRaWAN public and Meshtastic: kept apart on purpose
 
   class ModemError extends Error { constructor(m, code) { super(m); this.code = code; } }
@@ -80,7 +83,7 @@
     if (p.length !== 8) throw new ModemError('bad HELLO_ACK');
     return { proto: p[0], fw: p[1] + '.' + p[2] + '.' + p[3], board: p[4], caps: u16(p, 5), maxFrame: p[7] };
   }
-  const CAP = { BUTTON_TEST: 1, DISPLAY: 2, DUTY: 4, NO_DUTY: 8 };   // NO_DUTY: the board accepts the 'no rest' flag (bit 15 of the duty field), for testing
+  const CAP = { BUTTON_TEST: 1, DISPLAY: 2, DUTY: 4, NO_DUTY: 8, REGION_US: 16 };   // NO_DUTY: the board accepts the 'no rest' flag (bit 15 of the duty field), for testing
   const BOARDS = { 1: 'Heltec WiFi LoRa 32 V3' };
   const cfgBytes = c => Uint8Array.from([...w32(c.freqKHz), c.bw, c.sf, c.cr, c.power & 255, c.sync, c.preamble, ...w16((c.duty & 0x7FFF) | (c.noDuty ? 0x8000 : 0))]);
   function readCfg(p) {
@@ -99,18 +102,19 @@
   const readError = p => ({ code: p[0], cmd: p[1] });
 
   // ---- radio settings
-  function bandOf(freqKHz, bwIdx) {
+  const bandsFor = region => region === 'us' ? BANDS_US : BANDS_EU;
+  function bandOf(freqKHz, bwIdx, region) {
     const half = BW_KHZ[bwIdx] / 2;
-    for (const b of BANDS) if (freqKHz - half >= b.lo && freqKHz + half <= b.hi) return b;
+    for (const b of bandsFor(region)) if (freqKHz - half >= b.lo && freqKHz + half <= b.hi) return b;
     return null;
   }
   // Returns {ok:true, cfg} with the duty cycle clamped to the band's cap, or {ok:false, code, error}.
-  function checkConfig(c) {
+  function checkConfig(c, region) {
     const bad = (code, error) => ({ ok: false, code, error });
     const ints = ['freqKHz', 'bw', 'sf', 'cr', 'power', 'sync', 'preamble', 'duty'];
     for (const k of ints) if (!Number.isInteger(c[k])) return bad(ERR.RANGE, k + ' must be a whole number');
     if (c.bw < 0 || c.bw >= BW_KHZ.length) return bad(ERR.RANGE, 'bandwidth must be 62.5, 125, 250 or 500 kHz');
-    const band = bandOf(c.freqKHz, c.bw); if (!band) return bad(ERR.FREQ, 'frequency and bandwidth must sit inside 868.0-868.6, 868.7-869.2 or 869.4-869.65 MHz');
+    const band = bandOf(c.freqKHz, c.bw, region); if (!band) return bad(ERR.FREQ, region === 'us' ? 'frequency and bandwidth must sit inside 902-928 MHz' : 'frequency and bandwidth must sit inside 868.0-868.6, 868.7-869.2 or 869.4-869.65 MHz');
     if (c.sf < 7 || c.sf > 12) return bad(ERR.RANGE, 'spreading factor must be 7 to 12');
     if (c.cr < 5 || c.cr > 8) return bad(ERR.RANGE, 'coding rate must be 5 to 8 (4/5 to 4/8)');
     if (c.power < MIN_POWER_DBM || c.power > MAX_POWER_DBM) return bad(ERR.RANGE, 'power must be ' + MIN_POWER_DBM + ' to ' + MAX_POWER_DBM + ' dBm');
@@ -135,6 +139,15 @@
     far: { label: 'Long range: SF11, 125 kHz, about 4 s per message', freqKHz: 869525, bw: 1, sf: 11, cr: 5, power: 14, sync: 0x5A, preamble: 8, duty: 100 },
     fast: { label: 'Short range, fast: SF7, 125 kHz, about 0.4 s per message', freqKHz: 869525, bw: 1, sf: 7, cr: 5, power: 14, sync: 0x5A, preamble: 8, duty: 100 },
   };
+  // North America (915 MHz firmware): one 500 kHz channel, 14 dBm, no duty-cycle limit. Same names as above so a saved choice carries over.
+  const PRESETS_US = {
+    standard: { label: 'Standard: SF10, 500 kHz, about 0.3 s per message', freqKHz: 915000, bw: 3, sf: 10, cr: 5, power: 14, sync: 0x5A, preamble: 8, duty: 1000 },
+    far: { label: 'Long range: SF11, 500 kHz, about 0.5 s per message', freqKHz: 915000, bw: 3, sf: 11, cr: 5, power: 14, sync: 0x5A, preamble: 8, duty: 1000 },
+    fast: { label: 'Short range, fast: SF8, 500 kHz, about 0.1 s per message', freqKHz: 915000, bw: 3, sf: 8, cr: 5, power: 14, sync: 0x5A, preamble: 8, duty: 1000 },
+  };
+  // 'us' when the connected modem reports the 915 MHz build (caps bit REGION_US), otherwise 'eu'. Old firmware has no bit and counts as 868 MHz.
+  const regionOf = caps => (caps & CAP.REGION_US) ? 'us' : 'eu';
+  const presetsFor = region => region === 'us' ? PRESETS_US : PRESETS;
 
   // ---- RNode firmware (github.com/markqvist/RNode_Firmware), the radio firmware used by Reticulum. Same KISS byte stuffing as above,
   // but one command byte per frame, no sequence number and no CRC. Byte layout and order follow Reticulum's RNodeInterface.py.
@@ -199,8 +212,8 @@
     return len <= 254 ? airtimeMs(cc, len + 1) : airtimeMs(cc, 255) + airtimeMs(cc, len - 254 + 1);
   }
 
-  const api = { PROTO, MAX_PAYLOAD, MAX_RADIO_FRAME, C, R, ERR, REFUSED, CAP, BOARDS, BW_KHZ, BANDS, RESERVED_SYNC, PRESETS, MAX_POWER_DBM, ModemError, hex, unhex, crc16, encode, Parser,
-    hello, readHelloAck, cfgBytes, readCfg, txBytes, readTxDone, readRefused, readStatus, readRx, readTest, readError, bandOf, checkConfig, airtimeMs, restMs,
+  const api = { PROTO, MAX_PAYLOAD, MAX_RADIO_FRAME, C, R, ERR, REFUSED, CAP, BOARDS, BW_KHZ, BANDS, BANDS_EU, BANDS_US, RESERVED_SYNC, PRESETS, PRESETS_US, regionOf, presetsFor, MAX_POWER_DBM, ModemError, hex, unhex, crc16, encode, Parser,
+    hello, readHelloAck, cfgBytes, readCfg, txBytes, readTxDone, readRefused, readStatus, readRx, readTest, readError, bandOf, checkConfig, airtimeMs, restMs ,
     RN, rnFrame, rnDetect, rnSetup, rnEchoOk, RnParser, rnLongtermPct, rnPreamble, rnAirtimeMs };
 
   if (typeof SHTF !== 'undefined') { SHTF.lib = SHTF.lib || {}; SHTF.lib.modem = api; }
