@@ -356,6 +356,13 @@
           const text = line + (nl ? '\n' : '');
           if (!ch) io.print(text);
           else if (ch.kind === 'out') { if (ch.buf.length + text.length > LIM.file) throw err('FILE TOO LARGE'); ch.buf += text; ch.dirty = true; }
+          else if (ch.hex) {
+            const hx = text.replace(/\n$/, '').replace(/&H|0x|[\s,]/gi, '');
+            if (!/^[0-9A-Fa-f]*$/.test(hx) || hx.length % 2) throw err('BAD HEX');
+            if (hx.length > 1024) throw err('TOO MUCH DATA');
+            const by = new Uint8Array(hx.length / 2); for (let i = 0; i < by.length; i++) by[i] = parseInt(hx.substr(i * 2, 2), 16);
+            await guard(() => ch.port.writeBytes(by));
+          }
           else await guard(() => ch.port.write(text.replace(/\n$/, ch.eol)));
           return;
         }
@@ -480,8 +487,8 @@
           let mode = null; if (isK('FOR')) { p++; const k = next(); if (!k || k.t !== 'k' || !['INPUT', 'OUTPUT', 'APPEND'].includes(k.v)) throw err('SYNTAX ERROR'); mode = k.v; }
           if (!isK('AS')) throw err('SYNTAX ERROR'); p++; if (isO('#')) p++; const n = Math.floor(num(or()));
           if (chans.has(n)) throw err('FILE ALREADY OPEN'); if (chans.size >= LIM.files) throw err('TOO MANY FILES');
-          const sm = /^serial:(\d{3,7})(?::(cr|lf|crlf))?$/i.exec(nm);
-          if (sm) { if (!io.serial) throw err('NO SERIAL SUPPORT HERE'); const eol = { cr: '\r', lf: '\n', crlf: '\r\n' }[(sm[2] || 'crlf').toLowerCase()]; const port = await guard(() => io.serial.open(+sm[1])); chans.set(n, { kind: 'serial', port, eol }); return; }
+          const sm = /^serial:(\d{3,7})(?::(cr|lf|crlf|hex))?$/i.exec(nm);
+          if (sm) { if (!io.serial) throw err('NO SERIAL SUPPORT HERE'); const mode = (sm[2] || 'crlf').toLowerCase(), hex = mode === 'hex', eol = { cr: '\r', lf: '\n', crlf: '\r\n', hex: '' }[mode]; const port = await guard(() => io.serial.open(+sm[1], hex)); chans.set(n, { kind: 'serial', port, eol, hex }); return; }
           if (!mode) throw err('SYNTAX ERROR'); const path = safePath(nm); if (!path) throw err('BAD FILE NAME'); if (!io.fs) throw err('NO FILE ACCESS HERE');
           if (mode === 'INPUT') { const txt = await guard(() => io.fs.read(path)), lines = txt.split(/\r?\n/); if (lines.length && lines[lines.length - 1] === '') lines.pop(); chans.set(n, { kind: 'in', lines, pos: 0, path }); }
           else { let buf = ''; if (mode === 'APPEND' && io.fs.exists(path)) buf = await guard(() => io.fs.read(path)); chans.set(n, { kind: 'out', buf, path, dirty: true }); }
@@ -575,7 +582,7 @@
     };
   }
 
-  async function openSerialPort(baud) {
+  async function openSerialPort(baud, hex) {
     if (!('serial' in navigator)) throw new Error('Web Serial is not available (use Chrome or Edge on desktop)');
     let port;
     try { port = await navigator.serial.requestPort(); }
@@ -588,14 +595,20 @@
     await port.open({ baudRate: baud });
     let buf = '', wake = null, closed = false;
     const reader = port.readable.getReader(), writer = port.writable.getWriter(), td = new TextDecoder(), te = new TextEncoder();
-    (async () => { try { for (;;) { const { value, done } = await reader.read(); if (done) break; buf += td.decode(value, { stream: true }); if (buf.length > 1e6) buf = buf.slice(-5e5); if (wake) wake(); } } catch (e) { /* closed */ } if (wake) wake(); })();
+    (async () => { try { for (;;) { const { value, done } = await reader.read(); if (done) break; buf += hex ? Array.from(value, b => (b < 16 ? '0' : '') + b.toString(16).toUpperCase()).join(' ') + ' ' : td.decode(value, { stream: true }); if (buf.length > 1e6) buf = buf.slice(-5e5); if (wake) wake(); } } catch (e) { /* closed */ } if (wake) wake(); })();
     const waitData = ms => new Promise(r => { const t = setTimeout(() => { wake = null; r(); }, ms); wake = () => { clearTimeout(t); wake = null; r(); }; });
     return {
       write: s => writer.write(te.encode(s)),
+      writeBytes: b => writer.write(b),
       pending: () => buf.length,
-      take: () => { const s = buf; buf = ''; return s; },
+      take: () => { const s = buf; buf = ''; return hex ? s.trim() : s; },
       async readLine(ms) {
         const end = Date.now() + ms;
+        if (hex) { // bytes arrive in bursts: wait for the first, then until the line has been quiet for 150 ms
+          while (!buf && !closed && Date.now() < end) await waitData(end - Date.now());
+          for (let n = -1; buf.length !== n && !closed;) { n = buf.length; await waitData(150); }
+          const r = buf.trim(); buf = ''; return r;
+        }
         for (;;) {
           const i = buf.indexOf('\n');
           if (i >= 0) { const line = buf.slice(0, i).replace(/\r$/, ''); buf = buf.slice(i + 1); return line; }
@@ -643,7 +656,7 @@ Sound: BEEP  SOUND hz,ms[,volume]  PLAY "T120 O4 L8 CDEFGAB>C"   (T tempo, O oct
 Files (the vault this program came from; the System folder is never reachable):
  OPEN "name" FOR INPUT|OUTPUT|APPEND AS #1   PRINT #1, ...   INPUT #1, a$   LINE INPUT #1, a$   EOF(1)   CLOSE [#1]
  EXISTS("name")  KILL "name"  FILES ["prefix"]  RUN "name"  CHAIN "name" (CHAIN keeps variables)
-Serial: OPEN "serial:115200" AS #2  (optionally serial:9600:cr  or :lf  or :crlf)   PRINT #2, "AT"   INPUT #2, a$   RECV$(2)   EOF(2)   CLOSE #2
+Serial: OPEN "serial:115200" AS #2  (optionally serial:9600:cr  or :lf  or :crlf; :hex sends and receives raw bytes as hex text, e.g. PRINT #2,"FE FE 94 E0 03 FD" and RECV$(2) gives "FE FE E0 94 03 ... FD")   PRINT #2, "AT"   INPUT #2, a$   RECV$(2)   EOF(2)   CLOSE #2
  PRINT # ends each line with CR+LF (or the chosen ending); end the PRINT with ; to send no ending. Needs Chrome or Edge.
 
 Lines need numbers, or leave every line unnumbered and use labels (name:) with GOTO name / GOSUB name.
@@ -689,7 +702,7 @@ Programs run in a sandbox: they can compute, print, draw, make sound, and use on
       input(prompt) { io.print(prompt); inp.style.display = ''; inp.value = ''; inp.focus(); return new Promise(res => { pending = res; }); },
       cancelInput() { if (pending) { const r = pending; pending = null; inp.style.display = 'none'; r(''); } },
       gfx, snd, fs, img: imgHost, inkey: () => keys.shift() || '', mouse: () => mouse,
-      serial: { async open(baud) { const p = await openSerialPort(baud); ports.add(p); const c = p.close; p.close = () => { ports.delete(p); c(); }; return p; } },
+      serial: { async open(baud, hex) { const p = await openSerialPort(baud, hex); ports.add(p); const c = p.close; p.close = () => { ports.delete(p); c(); }; return p; } },
     };
     inp.addEventListener('keydown', e => { if (e.key === 'Enter' && pending) { const r = pending, v = inp.value; pending = null; inp.style.display = 'none'; io.print(v + '\n'); r(v); out.focus(); } });
     async function run() {

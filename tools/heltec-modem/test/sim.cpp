@@ -19,8 +19,8 @@ struct FakeRadio : Radio {
 };
 struct Out : Sink { void write(const uint8_t* d, size_t n) override { printf("OUT %s\n", hexs(d, n).c_str()); } };
 static std::vector<uint8_t> unhex(const std::string& s) { std::vector<uint8_t> v; for (size_t i = 0; i + 1 < s.size(); i += 2) v.push_back((uint8_t)strtoul(s.substr(i, 2).c_str(), nullptr, 16)); return v; }
-int main() {
-  FakeRadio r; Out o; Modem m(r, o, 7); char line[4096];
+int main(int argc, char** argv) {
+  FakeRadio r; Out o; Modem m(r, o, argc > 1 ? (uint16_t)atoi(argv[1]) : 7); char line[4096];
   while (fgets(line, sizeof line, stdin)) {
     char c = line[0]; char h[2048] = ""; float a = 0, b = 0; unsigned long t = 0;
     if (c == 'T') { sscanf(line + 1, "%lu", &t); m.poll((uint32_t)t); }
