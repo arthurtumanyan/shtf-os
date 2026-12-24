@@ -161,6 +161,98 @@
         run, tools, out));
     }
 
+    // ---------------------------------------------------------------- Wi-Fi
+    if (has('wifi_scan')) {
+      const NET_WHY = {
+        no_data: 'Saving a network needs the SHTF_DATA partition on the stick.', no_wifi: 'No Wi-Fi adapter was found.',
+        bad_ssid: 'That network name was not accepted.', bad_psk: 'The passphrase must be 8 to 63 characters, with no accents.',
+        not_found: 'That network is not saved.', write_failed: 'Could not write wifi.conf to SHTF_DATA.',
+      };
+      const nwhy = r => NET_WHY[r.error] || why(r);
+      const msg = h('div', { class: 'mut', style: { fontSize: '12px', margin: '8px 0', minHeight: '16px' } });
+      const savedBox = h('div'), nearBox = h('div'), formBox = h('div');
+      let busy = false;
+      const say = (t, bad) => { msg.textContent = t; msg.style.color = bad ? 'var(--bad, #ff6b6b)' : ''; };
+      const sleep = ms => new Promise(r => setTimeout(r, ms));
+      const current = async () => {
+        const r = await call('status', null, 6000);
+        if (!r.ok) return null;
+        const w = ((r.result || {}).interfaces || []).find(i => i.kind === 'wifi' && i.ssid);
+        return w ? { ssid: w.ssid, ip: (w.ipv4 || [])[0] || '' } : null;
+      };
+      const loadSaved = async () => {
+        const r = await call('wifi_saved', null, 8000);
+        K.clear(savedBox);
+        if (!r.ok) return savedBox.append(h('div', { class: 'mut', style: { fontSize: '12px' } }, nwhy(r)));
+        const list = r.result.networks || [];
+        savedBox.append(h('div', { class: 'mut', style: { fontSize: '12px' } }, list.length ? 'Saved networks, tried in this order:' : 'No saved networks.'),
+          ...list.map((n, i) => h('div', { class: 'row', style: { gap: '8px', alignItems: 'center', padding: '3px 0' } },
+            h('span', { style: { flex: 1 } }, (i + 1) + '. ' + n.ssid + (n.hidden ? '  (hidden)' : '') + (n.secure ? '' : '  (open)')),
+            h('button', { class: 'btn', onclick: () => forget(n.ssid) }, 'Forget'))));
+      };
+      const forget = async ssid => {
+        if (busy) return;
+        if (!(await K.ui.confirm('Forget the network "' + ssid + '"?', { title: 'Forget network', ok: 'Forget', danger: true }))) return;
+        busy = true; say('Removing ' + ssid + '…');
+        const r = await call('wifi_forget', { ssid }, 20000);
+        busy = false;
+        say(r.ok ? 'Removed ' + ssid + '.' : nwhy(r), !r.ok);
+        loadSaved();
+      };
+      const connect = async (ssid, psk, hidden) => {
+        if (busy) return;
+        busy = true; K.clear(formBox); say('Saving and connecting to ' + ssid + '…');
+        const r = await call('wifi_connect', { ssid, psk, hidden: !!hidden }, 20000);
+        if (!r.ok) { busy = false; return say(nwhy(r), true); }
+        let cur = null;
+        for (let i = 0; i < 15; i++) {
+          await sleep(2000);
+          cur = await current();
+          if (cur && cur.ssid === ssid && cur.ip) break;
+        }
+        busy = false;
+        if (cur && cur.ssid === ssid && cur.ip) say('Connected to ' + ssid + ' (' + cur.ip + ').');
+        else say('Could not join ' + ssid + '.' + (cur ? ' The computer is on ' + cur.ssid + ' instead.' : ' It is not connected.') + ' Check the passphrase and signal.', true);
+        loadSaved();
+      };
+      const showForm = (net, hiddenEntry) => {
+        const name = hiddenEntry ? h('input', { class: 'inp', placeholder: 'Network name', spellcheck: false, autocomplete: 'off', maxlength: '32' }) : null;
+        const pw = h('input', { class: 'inp', type: 'password', placeholder: 'Passphrase (8 to 63 characters)', autocomplete: 'off', spellcheck: false, maxlength: '63', style: { flex: '1' } });
+        const go = () => {
+          const ssid = hiddenEntry ? name.value : net.ssid, psk = pw.value;
+          if (!ssid) return say('Enter the network name.', true);
+          if ((hiddenEntry || net.secure) && (psk.length < 8 || psk.length > 63)) return say(NET_WHY.bad_psk, true);
+          pw.value = '';
+          connect(ssid, hiddenEntry || net.secure ? psk : '', hiddenEntry);
+        };
+        pw.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+        K.clear(formBox).append(h('div', { class: 'card', style: { marginTop: '8px' } },
+          h('h4', null, hiddenEntry ? 'Hidden network' : net.ssid),
+          name, h('div', { class: 'row', style: { gap: '8px', marginTop: '6px' } }, (hiddenEntry || net.secure) ? pw : h('span', { class: 'mut', style: { flex: 1 } }, 'Open network, no passphrase.'),
+            h('button', { class: 'btn', onclick: go }, 'Connect'), h('button', { class: 'btn', onclick: () => K.clear(formBox) }, 'Cancel')),
+          h('div', { class: 'mut', style: { fontSize: '11.5px', marginTop: '6px' } }, 'Saved as plain text in wifi.conf on SHTF_DATA so the stick reconnects at boot. Remove that file before giving the stick to anyone.')));
+        (name || pw).focus && setTimeout(() => (name || pw).focus(), 0);
+      };
+      const scan = async () => {
+        if (busy) return;
+        busy = true; K.clear(formBox); say('Scanning…');
+        const r = await call('wifi_scan', null, 20000);
+        busy = false;
+        K.clear(nearBox);
+        if (!r.ok) return say(nwhy(r), true);
+        const nets = r.result.networks || [];
+        say(nets.length ? '' : 'No networks found.');
+        nearBox.append(...nets.map(n => h('div', { class: 'row', style: { gap: '8px', alignItems: 'center', padding: '3px 0' } },
+          h('span', { style: { flex: 1 } }, n.ssid), h('span', { class: 'mut mono', style: { fontSize: '11.5px' } }, (n.secure ? 'secured' : 'open') + (n.signal_dbm != null ? '  ' + n.signal_dbm + ' dBm' : '')),
+          h('button', { class: 'btn', onclick: () => showForm(n, false) }, 'Connect'))));
+      };
+      root.append(h('div', { class: 'card' }, h('h4', null, 'Wi-Fi'),
+        savedBox,
+        h('div', { class: 'row', style: { gap: '8px', margin: '8px 0' } }, h('button', { class: 'btn', onclick: scan }, 'Scan for networks'), h('button', { class: 'btn', onclick: () => showForm(null, true) }, 'Add hidden network…')),
+        msg, nearBox, formBox));
+      loadSaved();
+    }
+
     // ---------------------------------------------------------------- power
     if (has('power')) {
       const flow = mode => powerFlow(mode, () => K.clear(root).append(h('div', { class: 'card' }, h('h4', null, mode === 'poweroff' ? 'Powering off…' : 'Restarting…'),
