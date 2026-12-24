@@ -37,6 +37,8 @@ inline Config standardConfig(bool us = false) {
 //    stale or already delivered by another path).
 //  - It relays only while no host is linked: with the Messenger on USB the board is a normal modem.
 static const uint32_t RELAY_MEMORY_MS = 120000, RELAY_DELAY_MS = 300, RELAY_JITTER_MS = 1700;
+static const size_t RELAY_MIN_LEN = 100;   // the shortest sealed message (lib-msg.js: 21-byte header, 64-byte bucket, tag)
+static const uint8_t RELAY_FORMAT = 1;     // lib-msg.js VERSION, the first byte of every sealed message
 static const size_t RELAY_SEEN = 64, RELAY_QUEUE = 8;
 inline uint32_t fnv1a(const uint8_t* d, size_t n) { uint32_t h = 2166136261u; for (size_t i = 0; i < n; i++) { h ^= d[i]; h *= 16777619u; } return h; }
 
@@ -165,6 +167,9 @@ class Modem {
   // A packet heard while relaying: forget it if it was heard in the last RELAY_MEMORY_MS (and cancel its pending send:
   // another relay has sent it), otherwise remember it and queue it.
   void relayHeard(const uint8_t* p, size_t n) {
+    // only what a Messenger would take (src/apps/messenger.js: at least 100 bytes, format byte 1), so other traffic on the
+    // channel cannot fill the queue or spend the relay's duty-cycle budget
+    if (n < RELAY_MIN_LEN || p[0] != RELAY_FORMAT) return;
     uint32_t h = fnv1a(p, n);
     for (size_t i = 0; i < RELAY_SEEN; i++) {
       if (seenLen_[i] != n || seenHash_[i] != h || (uint32_t)(now_ - seenAt_[i]) >= RELAY_MEMORY_MS) continue;

@@ -70,7 +70,7 @@ A board on high ground can repeat messages between people who cannot hear each o
 
 How it behaves:
 
-* Every packet it hears is sent again once, byte for byte. Messages stay sealed: the relay cannot read them and holds no keys. Receipts are relayed the same way, so "delivered" still works across the relay.
+* Every sealed message it hears is sent again once, byte for byte. Other traffic on the channel (anything a Messenger would not accept) is ignored, so it cannot fill the relay's queue or use up its airtime. Messages stay sealed: the relay cannot read them and holds no keys. Receipts are relayed the same way, so "delivered" still works across the relay.
 * It waits 0.3 to 2 seconds (random) before sending, so the sender's radio is listening again and two relays do not send at the same moment. If it hears another relay send the same packet while it waits, it does not send it.
 * It remembers each packet for 2 minutes and never repeats it twice in that time, so relays that hear each other cannot pass a packet back and forth. A message that Messenger sends again later from its Outbox is relayed again.
 * Its own sends count against the duty cycle like any other, always with the rest, even if a host had switched the rest off for testing. A relay therefore uses its own share of the band's airtime. At most 8 packets wait; if more arrive, the ones heard first are dropped.
