@@ -1,0 +1,52 @@
+PASS hello ack
+PASS hello wrong length
+PASS sequence ['0x82', '0x83', '0x84', '0x83', '0x85']
+PASS config echo
+PASS tx done numbers
+PASS refused for duty with wait
+PASS two packets on air, exact bytes
+PASS status tx count 2
+PASS tx before config
+PASS size refused
+PASS refuse freq
+PASS refuse sf
+PASS refuse power
+PASS refuse sync
+PASS refuse bw
+PASS refuse duty0
+PASS duty clamped to 0.1%
+PASS override: back-to-back sends ['0x82', '0x83', '0x83', '0x85']
+PASS override flag echoed
+PASS override: no rest reported
+PASS override still checks the other fields
+PASS override never opens other bands
+PASS rx event
+PASS no rx before config
+PASS rx off
+PASS button test event
+PASS tx fault reported, next ok
+PASS corrupt dropped, unknown cmd errors, recovers
+PASS clock wrap ['0x82', '0x83', '0x84', '0x83']
+PASS relay: radio set up locally with the standard preset
+PASS relay: nothing before the delay, then sent once, byte for byte [(0, 0, 0), (1, 0, 1), (1, 0, 1)]
+PASS relay: heard again from another relay while waiting, so not sent
+PASS relay: the same packet within 2 minutes is not repeated; later it is (an Outbox resend)
+PASS relay: second packet waits for the duty-cycle rest (165 ms air, 1485 ms rest) [(1, 0, 1), (1, 0, 1), (2, 0, 2)]
+PASS relay: queue of 8, the two heard first are dropped (8, 2, 8)
+PASS relay: with the Messenger linked the board is a plain modem (no repeat, packet to the host)
+PASS relay: starts once the host has been silent for 12 s, on the settings the host chose
+PASS relay: keeps the duty-cycle rest even when the host had switched it off for testing
+PASS relay off: nothing is repeated
+PASS relay: switching it off drops what was waiting
+PASS US hello reports the region bit
+PASS US config accepted by the 915 MHz firmware
+PASS 915 MHz config refused by the 868 MHz firmware (freq error)
+PASS 868 MHz config refused by the 915 MHz firmware (freq error)
+PASS 500 kHz channel too close to the band edge refused
+PASS US firmware allows back-to-back sends (no rest): ['0x82', '0x83', '0x83']
+PASS reference check_config follows the region
+PASS US relay: radio set up locally on 915.000 MHz, 500 kHz, SF10
+PASS US relay: second packet goes 132 ms after the first (no rest); the 868 MHz build still rests [(1, 0, 1), (2, 0, 2)] [(1, 0, 1), (1, 0, 1)]
+PASS US relay: starts after 12 s of host silence on the 915 MHz settings the host chose
+PASS US relay: an 868 MHz setting from a host is refused, so nothing goes out on 868 MHz
+51 checks passed
