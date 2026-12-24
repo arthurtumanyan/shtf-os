@@ -37,23 +37,32 @@
       if (String(bytes.length) !== f.size || K.hex(await K.sha256(bytes)) !== f.sha256) return { ...out, ok: false, why: 'The file was changed after it was signed, or this signature is for another file.' };
       return { ...out, ok: true };
     },
-    // Trust comes from one vault only: the home vault (the one that holds the desktop settings, so the user's own).
-    // A vault that is merely mounted, for example one received from someone else, could list any key as a checked
-    // contact; its Messenger files are reported as "elsewhere" and never trusted.
+    // Trust comes from one vault only, the trust vault: the first vault unlocked in this session, or the one the user
+    // makes home (shell markHome). It is never taken from a flag inside a vault, so a mounted vault received from someone
+    // else cannot make itself trusted. While the trust vault is locked nothing is trusted; once it is unmounted nothing is
+    // trusted until the user makes a vault home again. Other vaults' Messenger files are reported as "elsewhere".
     async keys() {
-      const home = K.home && K.home.state === 'open' ? K.home : null, out = { me: null, contacts: [], home, elsewhere: [] };
+      const tv = K.sigTrust && K.vaults.includes(K.sigTrust) && K.sigTrust.state === 'open' ? K.sigTrust : null, home = tv, out = { me: null, contacts: [], home, elsewhere: [] };
       const read = async (x, into) => {
         try {
           if (into === out.contacts && x.has(MSG_ID)) { const j = JSON.parse(K.unutf8((await x.get(MSG_ID)).bytes)); out.me = { name: j.name, ed: { sk: K.unb64(j.ed.sk), pk: K.unb64(j.ed.pk) }, x: { pk: K.unb64(j.x.pk) } }; }
           if (x.has(MSG_CONTACTS)) for (const c of JSON.parse(K.unutf8((await x.get(MSG_CONTACTS)).bytes)).contacts || []) into.push({ name: c.name, edPk: K.unb64(c.edPk), fp: c.fp, verified: !!c.verified, vault: x });
         } catch (e) { /* a damaged Messenger file is skipped */ }
       };
+      for (const x of K.vaults) if (x !== home && x.state === 'open') await read(x, out.elsewhere);
       if (home) await read(home, out.contacts);
       for (const x of K.vaults) if (x !== home && x.state === 'open') await read(x, out.elsewhere);
       return out;
     },
   };
   K.lib = Object.assign(K.lib || {}, { sig });
+  K.sigTrust = null; let sigTrustChosen = false;
+  K.on('vault', v => {
+    if (!sigTrustChosen && v && v.state === 'open' && K.vaults.includes(v)) { K.sigTrust = v; sigTrustChosen = true; }   // open and mounted
+    if (K.sigTrust && !K.vaults.includes(K.sigTrust)) K.sigTrust = null;   // unmounted: fail closed until a vault is made home
+  });
+  // untrusted names (contacts, signer) shown in a verdict: no control, line-separator or bidi characters, at most 60 characters
+  const plain = t => { const x = String(t == null ? '' : t).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').trim(); return x.length > 60 ? x.slice(0, 59) + '…' : x; };
 
   // Copy / move inside one vault. Folders are just name prefixes, so a folder is every file under "dir/".
   // dest may be an existing folder (or end in "/"), in which case the file keeps its base name.
@@ -160,14 +169,16 @@
         if (r.ok) {
           const k = await sig.keys(), c = k.contacts.find(x => K.lib.msg.eq(x.edPk, r.edPk)), mine = k.me && K.lib.msg.eq(k.me.ed.pk, r.edPk);
           const other = !mine && !c && k.elsewhere.find(x => K.lib.msg.eq(x.edPk, r.edPk));
-          if (mine) { cls = 'ok'; title = 'Signed by you'; lines.push('This file was signed with your own Messenger identity and has not been changed since.'); }
-          else if (c && c.verified) { cls = 'ok'; title = 'Signed by ' + c.name; lines.push(`This file comes from your contact ${c.name}, whose digits you checked, and has not been changed since it was signed.`); }
-          else if (c) { cls = 'warn'; title = 'Signed by ' + c.name + ' (digits not checked)'; lines.push(`The signing key is your contact ${c.name}'s, but you have not marked their digits as checked in Messenger, so you cannot be sure the key is really theirs.`); }
-          else { cls = 'warn'; title = 'Signed by a key you do not know'; lines.push(`The file has not been changed since it was signed, but the key is not one of your Messenger contacts. The name “${r.by}” in the signature is only a claim: anyone can make a key with any name. Do not act on it unless you can check these digits with the person.`); }
-          if (other) lines.push(`The vault “${K.mount.label(other.vault)}” lists this key as “${other.name}”${other.verified ? ' with checked digits' : ''}. Only the contacts in your home vault${k.home ? ' “' + K.mount.label(k.home) + '”' : ''} are trusted, because any vault can list any key.`);
-          if (r.name !== K.base(target)) lines.push(`It was signed under the name “${r.name}”; this file is now called “${K.base(target)}”.`);
+          const tv = k.home ? ' Trusted contacts come from the vault “' + plain(K.mount.label(k.home)) + '”.' : '';
+          if (mine) { cls = 'ok'; title = 'Signed by you'; lines.push('This file was signed with your own Messenger identity and has not been changed since.' + tv); }
+          else if (c && c.verified) { cls = 'ok'; title = 'Signed by ' + plain(c.name); lines.push(`This file comes from your contact ${plain(c.name)}, whose digits you checked, and has not been changed since it was signed.` + tv); }
+          else if (c) { cls = 'warn'; title = 'Signed by ' + plain(c.name) + ' (digits not checked)'; lines.push(`The signing key is your contact ${plain(c.name)}'s, but you have not marked their digits as checked in Messenger, so you cannot be sure the key is really theirs.`); }
+          else { cls = 'warn'; title = 'Signed by a key you do not know'; lines.push(`The file has not been changed since it was signed, but the key is not one of your Messenger contacts. The name “${plain(r.by)}” in the signature is only a claim: anyone can make a key with any name. Do not act on it unless you can check these digits with the person.`); }
+          if (!k.home) lines.push('No vault is trusted for signatures at the moment: unlock the vault you unlocked first, or make your own vault the home vault (desktop menu), and check again.');
+          if (other) lines.push(`The vault “${plain(K.mount.label(other.vault))}” lists this key as “${plain(other.name)}”${other.verified ? ' with checked digits' : ''}. Only the contacts in the trusted vault${k.home ? ' “' + plain(K.mount.label(k.home)) + '”' : ''} count, because any vault can list any key.`);
+          if (r.name !== K.base(target)) lines.push(`It was signed under the name “${plain(r.name)}”; this file is now called “${K.base(target)}”.`);
         } else lines.push(r.why);
-        if (r.edPk) lines.push('', 'Signed: ' + r.signed + ' (by the signer\'s clock)', 'Name in the signature: ' + r.by, 'Digits: ' + r.fp);
+        if (r.edPk) lines.push('', 'Signed: ' + plain(r.signed) + ' (by the signer\'s clock)', 'Name in the signature: ' + plain(r.by), 'Digits: ' + r.fp);
         await K.ui.modal({ title, content: h('div', { class: cls, style: { whiteSpace: 'pre-wrap' } }, lines.join('\n')) });
       }
       async function verify(v) {

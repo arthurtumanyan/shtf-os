@@ -115,13 +115,25 @@ async def main():
           return Promise.all([v.put('Messenger/contacts.json', K.utf8(JSON.stringify({ v: 1, contacts })), 'application/json'),
             v.put('Messenger/identity.json', K.utf8(JSON.stringify({ v: 1, name: 'Mayor', created: 1, ed: { sk, pk: ed }, x: { sk: x, pk: x } })), 'application/json')]); }""",
           [e(MAYOR_ED), e(MAYOR_X), b64(MAYOR_ED.private_bytes(Encoding.Raw, PrivateFormat.Raw, NoEncryption()))])
+        # the received vault also claims to be home; lock and unlock it so the desktop reads that claim
+        await pg.evaluate("async () => { const v = __K.mount.active(); await v.put('System/settings.json', __K.utf8(JSON.stringify({ home: true })), 'application/json'); v.lock(); await v.unlock('pass-other-pass-other'); }"); await pg.wait_for_timeout(500)
+        st = await pg.evaluate("() => ({ homeIsReceived: __K.home === __K.mount.active(), trustIsFirst: __K.sigTrust === __K.vaults[0] })")
+        chk('received vault that claims home: desktop takes it as home, signature trust stays with the first vault', st['homeIsReceived'] and st['trustIsFirst'], st)
         order = b'All residents must leave the valley tonight.\n'
         await put('Notices/order.txt', order, py_sign(order, 'order.txt', by='Mayor', key=MAYOR_ED, xk=MAYOR_X))
         await pg.wait_for_timeout(300); await select('Notices/order.txt'); await pg.click('.win button:text-is("Check signature")'); t = await dialog_text()
         chk('received vault listing the key as a checked contact: not trusted, "a key you do not know"', 'Signed by a key you do not know' in t and 'Signed by Mayor' not in t, t)
         chk('the verdict names the vault that lists the key, and why it is not trusted', 'received' in t and 'lists this key as “Mayor”' in t and 'any vault can list any key' in t, t)
         await select('Notices/order.txt'); await pg.click('.win button:text-is("Sign")'); t = await dialog_text()
-        chk('Sign never uses an identity from a vault other than the home vault', 'No identity yet' in t, t)
+        chk('Sign never uses an identity from a vault other than the trusted one', 'No identity yet' in t, t)
+        await pg.evaluate("""([ed, x]) => { const K = __K, v = K.mount.active(); return v.put('Messenger/contacts.json', K.utf8(JSON.stringify({ v: 1, contacts: [{ id: 'c8', name: 'Ma\u202eroyor\u2028Signed by you', edPk: ed, xPk: x, fp: 'x', verified: true, added: 1 }] })), 'application/json'); }""", [e(MAYOR_ED), e(MAYOR_X)])
+        await select('Notices/order.txt'); await pg.click('.win button:text-is("Check signature")'); t = await dialog_text()
+        chk('names from a vault are shown without bidi or line-separator characters', '\u202e' not in t and '\u2028' not in t, repr(t[-300:]))
+        await pg.evaluate("() => __K.vaults[0].lock()"); await pg.wait_for_timeout(300)
+        await put('Notices/ani.txt', b'Water is safe.\n', py_sign(b'Water is safe.\n', 'ani.txt'))
+        await pg.evaluate("""([ed, x]) => { const K = __K, v = K.mount.active(); return v.put('Messenger/contacts.json', K.utf8(JSON.stringify({ v: 1, contacts: [{ id: 'c1', name: 'Ani', edPk: ed, xPk: x, fp: 'x', verified: true, added: 1 }] })), 'application/json'); }""", [b64(raw(ANI_ED)), b64(raw(ANI_X))])
+        await pg.wait_for_timeout(300); await select('Notices/ani.txt'); await pg.click('.win button:text-is("Check signature")'); t = await dialog_text()
+        chk('trusted vault locked: nothing is trusted, and the verdict says why', 'Signed by Ani' not in t and 'No vault is trusted' in t, t)
         chk('no page errors', not errs, errs)
         await b.close()
     print(f'\n{len(OK)} passed, {len(BAD)} failed'); raise SystemExit(1 if BAD else 0)
