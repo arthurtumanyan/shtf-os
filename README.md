@@ -42,6 +42,7 @@ Firefox 113 or Safari 16.4 or later; use the unpacked build for older browsers.
     python3 test/t25_packed.py # packed build: boots, and damaged or modified packs refuse to boot
     python3 test/t24_radio.py # Messenger radio (simulated modems)
     python3 test/t26_recover.py # damaged vault files: recovered copy keeps every record that authenticates
+    python3 test/t27_grids.py # UTM, MGRS, SK-42 and map sheets against PROJ and GeoTrans values
     python3 test/t31_barometer.py # Weather barometer: sea-level reduction, 3-hour tendency, Zambretti outlook, log
     node test/modem/test_js.mjs && python3 test/modem/test_py.py   # modem protocol
 
