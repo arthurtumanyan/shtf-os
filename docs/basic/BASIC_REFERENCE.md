@@ -611,7 +611,7 @@ Running `chain1.bas` prints `Part one, N = 41` and `Part two, N = 42`.
 
 Serial uses the browser's Web Serial feature, so it works in Chrome and Edge on a computer and not in Firefox or Safari. SHTF OS shows the browser's port chooser when the program opens the port, and you pick the device. A program cannot choose a port by itself.
 
-**OPEN** `"serial:baud[:eol]" AS #n`
+**OPEN** `"serial:baud[:eol]" AS #n` (or `:hex`, below)
 
 The baud rate is a number such as `9600` or `115200`. The optional line ending is `cr`, `lf` or `crlf` and is used on text you send. The default is `crlf`.
 
@@ -628,6 +628,16 @@ The baud rate is a number such as `9600` or `115200`. The optional line ending i
 | `CLOSE #n` | Closes the port. Ports also close when the program ends or is stopped. |
 
 Serial text is read as UTF-8, so the channel is meant for text protocols such as GPS (NMEA), AT commands and similar. Because a timed-out read returns an empty string, a program that loops on `INPUT #n` should expect empty lines.
+
+**Hex mode.** `OPEN "serial:baud:hex" AS #n` opens the port for binary protocols such as Icom CI-V and other radio CAT commands. Bytes are written and read as hex text:
+
+| Statement | What it does in hex mode |
+| --- | --- |
+| `PRINT #n, "FE FE 94 E0 03 FD"` | Sends those bytes. Spaces, commas and `0x` or `&H` prefixes are allowed. No line ending is added. An odd number of digits or a non-hex character gives `BAD HEX`. At most 512 bytes in one PRINT. |
+| `INPUT #n, a$` | Waits up to 5 seconds for data, then until it has been quiet for about 150 ms, and returns everything received as hex text such as `"FE FE E0 94 03 00 00 07 14 00 FD"`. |
+| `RECV$(n)` | Takes everything waiting right now, as hex text. |
+
+The port is 8 data bits, no parity, 1 stop bit. On a CI-V bus the radio echoes each request, so the reply holds the request followed by the answer. The example `civ_freq.bas` (Examples menu) reads an Icom radio's frequency this way.
 
 **Example: read a USB GPS receiver.** It splits the `$GPGGA` sentence at the commas, converts the degrees-and-minutes fields to decimal degrees and prints the position with its Maidenhead locator. It has been checked here against sample sentences and not against a live receiver.
 
