@@ -31,6 +31,7 @@ Edit `config.json` for the module list and time sources (these also feed the CSP
 ## Tests (need Chrome + python playwright)
     python3 test/t2_core.py   # crypto, vault tamper cases, TOTP RFC vectors, MIME, docx, sanitiser
     python3 test/t33_morse.py # Morse: tables, timing, decoder under noise and fading, light, hand key, fake microphone
+    python3 test/t34_chinese_telegraph.py # Chinese telegraph code: both books, conversion, sent and read back as Morse
     python3 test/t3_ui.py     # end-to-end UI incl. drag-drop, save/reopen
     python3 test/t4_tamper.py # modified bundles must refuse to boot
     python3 test/t24_radio.py # Messenger radio (simulated modems)
