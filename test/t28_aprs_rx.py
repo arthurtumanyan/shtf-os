@@ -159,6 +159,18 @@ async def main():
         await pg.click(W + ' button:has-text("Save to vault")'); await pg.wait_for_timeout(400)
         n = await pg.evaluate("async () => new TextDecoder().decode((await __K.mount.active().get('Logs/aprs-heard.csv')).bytes).trim().split('\\n').length")
         chk('Receive: saving again adds nothing already saved', n == 7, n)
+        # ---- a radio packet must not add lines to the logged-in APRS-IS session, nor rows or formulas to the CSV logs
+        r = await pg.evaluate(r"""async () => { const A = __K.aprs, f = A.ax25('EK1TST-9', ':EK1ABC   :hi{ab\r\nEK1ABC>APRS::N0CALL   :injected', 'WIDE1-1'), line = A.unax25(f.slice(0, f.length - 2));
+          const p = A.parse(line), q = A.parse('EK1TST>APRS::EK1ABC   :hi{ab\r\nX'), c = A.parse('EK1TST>APRS::EK1ABC   :hi{1,=HYPERLINK("http://x","ok")');
+          const ok = A.parse('EK1TST>APRS::EK1ABC   :hello{12'), rr = A.parse('EK1TST>APRS::EK1ABC   :hello{MM}AA');
+          const run = await A.run({ url: 'ws://127.0.0.1:9', call: 'EK1ABC', pass: '1', packet: 'EK1ABC>APRS::EK1TST   :ack1\r\nuser X pass 1' });
+          return { line, id: p.id, idq: q.id, idc: c.id, ok: ok.id, rr: rr.id, runErr: run.error, runLog: run.log.length,
+            cells: [A.csvCell('=HYPERLINK("http://x")'), A.csvCell('+1'), A.csvCell('@SUM(A1)'), A.csvCell('-2+3'), A.csvCell('plain "q"')] }; }""")
+        chk('radio: a received packet ends at its first line break', '\r' not in r['line'] and '\n' not in r['line'] and 'injected' not in r['line'], r)
+        chk('a message id with a line break, comma or formula in it is not taken as an id (the cut radio line keeps only its own id)', r['id'] == 'ab' and r['idq'] == '' and r['idc'] == '', r)
+        chk('ordinary ids still work ({12, reply-ack {MM}AA)', r['ok'] == '12' and r['rr'] == 'MM', r)
+        chk('APRS-IS: a packet with a line break is refused before anything is sent', 'line break' in r['runErr'] and r['runLog'] == 0, r)
+        chk('CSV cells are quoted and a leading = + - @ cannot run as a formula', r['cells'] == ['"\'=HYPERLINK(""http://x"")"', '"\'+1"', '"\'@SUM(A1)"', '"\'-2+3"', '"plain ""q"""'], r['cells'])
         chk('no page errors (recording run)', not errs, errs)
         await b.close()
         # ---------------- Receive tab: Listen through a (fake) microphone playing a recording on a loop
