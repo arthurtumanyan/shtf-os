@@ -62,9 +62,9 @@ Both ends need the same radio settings. The standard preset is 869.525 MHz, SF9,
 
 ## Hilltop relay
 
-A board on high ground can repeat messages between people who cannot hear each other, for example two valleys on either side of a ridge. It needs firmware 0.3.0 or later, power (a USB power bank or a small solar panel with a battery) and no computer.
+A board on high ground can repeat messages between people who cannot hear each other, for example two valleys on either side of a ridge. It needs firmware 0.4.0 or later, power (a USB power bank or a small solar panel with a battery) and no computer.
 
-1. Connect the board to Messenger once, with the radio settings your group uses, so it learns them. It keeps them in its flash. Without this step it uses the standard preset (869.525 MHz, SF9, 125 kHz, 14 dBm).
+1. Connect the board to Messenger once, with the radio settings your group uses, so it learns them. It keeps them in its flash. Without this step it uses the standard preset of its band: 869.525 MHz, SF9, 125 kHz, 14 dBm on the 868 MHz image, 915.000 MHz, SF10, 500 kHz, 14 dBm on the 915 MHz image.
 2. On the board, press PRG until the **Relay** screen shows, then hold PRG for 1.5 seconds. The screen shows "RELAY ON". The choice is kept after a power cut.
 3. Put the board where it can see both sides, with its antenna upright and clear of metal. Unplug it from the computer: while Messenger is linked over USB, the board is a normal modem and does not relay.
 
@@ -77,6 +77,10 @@ How it behaves:
 * Messenger shows a relayed copy of a message it already has as "already received", and ignores relayed copies of its own messages.
 * The Relay screen counts packets relayed and skipped (heard from another relay first, or dropped from a full queue).
 * The board is not power-optimised: its processor stays awake to listen. Measure the current of your board before sizing a battery or solar panel.
+
+## North America (915 MHz)
+
+For 902-928 MHz use the 915 MHz image (`shtf-modem-heltec-v3-us-<version>.bin`) on a board sold for that band; on the flasher page choose **North America**. The 868 MHz and 915 MHz images each refuse the other band's channels. Messenger sees which one is connected and offers the matching settings. This build is not yet tested on a board.
 
 ## Rules the board enforces
 

@@ -20,7 +20,7 @@ def frames(out):
 def H(t, seq, pl=b''): return 'H ' + m.encode(t, seq, pl).hex()
 std = dict(freqKHz=869525, bw=1, sf=9, cr=5, power=14, sync=0x5A, preamble=8, duty=10)
 # hello
-f = frames(Sim().run([H(1, 5, b'\x01')])); ok(f == [(0x81, 5, bytes([1, 0, 3, 0, 1, 0, 7, 255]))], 'hello ack')
+f = frames(Sim().run([H(1, 5, b'\x01')])); ok(f == [(0x81, 5, bytes([1, 0, 4, 0, 1, 0, 7, 255]))], 'hello ack')
 f = frames(Sim().run([H(1, 5, b'')])); ok(f[0][0] == 0x8F and f[0][2][0] == 2, 'hello wrong length')
 # config, then tx within duty; second tx refused until rest has passed
 fr = bytes(range(117)); air = round(m.airtime_ms(std, 117)); rest = m.rest_ms(air, 10)
@@ -92,4 +92,32 @@ out = Sim().run(['C', 'R %s -90 5' % pk, 'T 1000', 'T 5000'])
 ok(airs(out) == [], 'relay off: nothing is repeated')
 out = Sim().run(['L 1', 'C', 'R %s -90 5' % pk, 'T 1000', 'L 0', 'L 1', 'T 5000'])
 ok(airs(out) == [], 'relay: switching it off drops what was waiting')
+# 915 MHz build: caps bit 16 selects the US band table, in the firmware core and the reference code alike
+class SimUS(Sim):
+    def __init__(s, caps=23):
+        s.p = subprocess.Popen([exe, str(caps)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True); s.seq = 0
+us = dict(freqKHz=915000, bw=3, sf=10, cr=5, power=14, sync=0x5A, preamble=8, duty=1000)
+f = frames(SimUS().run([H(1, 5, b'\x01')])); ok(f[0][2][5:7] == bytes([0, 23]), 'US hello reports the region bit')
+f = frames(SimUS().run([H(2, 1, m.cfg_bytes(us))])); ok(f[0][0] == 0x82, 'US config accepted by the 915 MHz firmware')
+f = frames(Sim().run([H(2, 1, m.cfg_bytes(us))])); ok(f[0][0] == 0x8F and f[0][2][0] == 4, '915 MHz config refused by the 868 MHz firmware (freq error)')
+f = frames(SimUS().run([H(2, 1, m.cfg_bytes(std))])); ok(f[0][0] == 0x8F and f[0][2][0] == 4, '868 MHz config refused by the 915 MHz firmware (freq error)')
+f = frames(SimUS().run([H(2, 1, m.cfg_bytes(dict(us, freqKHz=902100)))])); ok(f[0][0] == 0x8F and f[0][2][0] == 4, '500 kHz channel too close to the band edge refused')
+fr = bytes(range(117)); f = frames(SimUS().run(['T 1000', H(2, 1, m.cfg_bytes(us)), 'T 1010', H(3, 2, fr), 'T 1011', H(3, 3, fr)]))
+ok([x[0] for x in f] == [0x82, 0x83, 0x83], 'US firmware allows back-to-back sends (no rest): ' + str([hex(x[0]) for x in f]))
+ok(m.check_config(us, True)[0] is True and not m.check_config(us) and not m.check_config(std, True), 'reference check_config follows the region')
+
+# relay on the 915 MHz build: set up on the band's own standard preset, never on 868 MHz
+out = SimUS(55).run(['L 1', 'C'])
+ok('LOCAL 1' in out and 'CFG 915000 3 10 5 14 90 8' in out and not any(l.startswith('CFG 869') for l in out), 'US relay: radio set up locally on 915.000 MHz, 500 kHz, SF10')
+air_us = round(m.airtime_ms(us, 17)); t2 = 3000 + air_us + 50
+out = SimUS(55).run(['L 1', 'C', 'R %s -90 5' % pk, 'R %s -90 5' % pk2, 'T 1000', 'T 3000', 'S', 'T %d' % t2, 'S'])
+st = [tuple(map(int, l.split()[1:])) for l in out if l.startswith('RELAY ')]
+out_eu = Sim().run(['L 1', 'C', 'R %s -90 5' % pk, 'R %s -90 5' % pk2, 'T 1000', 'T 3000', 'S', 'T %d' % t2, 'S'])
+st_eu = [tuple(map(int, l.split()[1:])) for l in out_eu if l.startswith('RELAY ')]
+ok([x[2] for x in st] == [1, 2] and [x[2] for x in st_eu] == [1, 1], 'US relay: second packet goes %d ms after the first (no rest); the 868 MHz build still rests %s %s' % (air_us + 50, st, st_eu))
+out = SimUS(55).run(['L 1', 'T 1000', H(2, 1, m.cfg_bytes(us)), 'R %s -90 5' % pk, 'T 13500', 'T 16500', 'S'])
+ok(airs(out) == [pk], 'US relay: starts after 12 s of host silence on the 915 MHz settings the host chose')
+out = SimUS(55).run(['L 1', 'T 1000', H(2, 1, m.cfg_bytes(std)), 'R %s -90 5' % pk, 'T 13500', 'T 16500', 'S'])
+ok(airs(out) == [], 'US relay: an 868 MHz setting from a host is refused, so nothing goes out on 868 MHz')
+
 print(('%d FAILED of %d' % (bad, n)) if bad else '%d checks passed' % n); sys.exit(1 if bad else 0)

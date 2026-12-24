@@ -13,7 +13,11 @@
 // Heltec WiFi LoRa 32 V3 pins
 static const int PIN_NSS = 8, PIN_SCK = 9, PIN_MOSI = 10, PIN_MISO = 11, PIN_RST = 12, PIN_BUSY = 13, PIN_DIO1 = 14;
 static const int PIN_BUTTON = 0, PIN_LED = 35;
-static const uint16_t CAPS = 1 /*button test*/ | 4 /*duty cycle enforced*/ | 8 /*host may switch the rest off (testing)*/ | 16 /*relay*/;
+#ifdef SHTF_REGION_US   // the 902-928 MHz (North America) build: pio run -e heltec_v3_us
+static const uint16_t CAPS = 1 /*button test*/ | 4 /*duty cycle enforced*/ | 8 /*host may switch the rest off (testing)*/ | shtf::CAP_REGION_US | shtf::CAP_RELAY;
+#else
+static const uint16_t CAPS = 1 /*button test*/ | 4 /*duty cycle enforced*/ | 8 /*host may switch the rest off (testing)*/ | shtf::CAP_RELAY;
+#endif
 
 static SX1262 lora = new Module(PIN_NSS, PIN_DIO1, PIN_RST, PIN_BUSY);
 static volatile bool rxFlag = false;
@@ -69,8 +73,10 @@ void setup() {
   SPI.begin(PIN_SCK, PIN_MISO, PIN_MOSI, PIN_NSS);
   ui.begin();
   prefs.begin("shtf-modem", false);
-  savedCfg = shtf::standardConfig();
+  const bool us = (CAPS & shtf::CAP_REGION_US) != 0;
+  savedCfg = shtf::standardConfig(us);
   if (prefs.getBytesLength("cfg") == sizeof savedCfg) prefs.getBytes("cfg", &savedCfg, sizeof savedCfg);
+  if (shtf::checkConfig(savedCfg, us)) savedCfg = shtf::standardConfig(us);   // settings saved by the other band's image
   if (prefs.getBool("relay", false)) { modem.setRelay(true); modem.configureLocal(savedCfg); }
   blink(300);
 }
