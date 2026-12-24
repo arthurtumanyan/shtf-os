@@ -239,7 +239,8 @@
     const themeBtn = h('button', { class: 'pill sq', title: 'Toggle dark / light', onclick: () => setTheme(K.theme.effective() === 'dark' ? 'light' : 'dark') });
     const qsBtn = h('button', { class: 'pill sq', title: 'Quick settings', onclick: () => openPop(qsBtn, qsPop, 300) }, K.icon('sliders', 18));
     const clk = h('div', { class: 'clk', onclick: () => K.launch('clock'), title: 'Open Clock' });
-    dock.append(launchBtn, h("span", { class: "vr" }), appsBox, h('span', { class: 'vr' }), vaultPill, themeBtn, qsBtn, clk);
+    const powerBtn = K.host && K.host.canPower() ? h('button', { class: 'pill sq', title: 'Power off this computer', 'aria-label': 'Power off', onclick: () => K.host.powerOff() }, K.icon('power', 18)) : null;
+    dock.append(launchBtn, h("span", { class: "vr" }), appsBox, h('span', { class: 'vr' }), vaultPill, themeBtn, qsBtn, ...(powerBtn ? [powerBtn] : []), clk);
     renderApps(true);
 
     const renderPill = () => {

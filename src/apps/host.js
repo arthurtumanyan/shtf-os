@@ -55,6 +55,26 @@
     && (/^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(x) || (/^[0-9A-Fa-f:]{2,45}$/.test(x) && (x.match(/:/g) || []).length >= 2));
   const pre = () => h('pre', { class: 'mono', style: { whiteSpace: 'pre-wrap', wordBreak: 'break-all', fontSize: '11.5px', margin: '8px 0 0', maxHeight: '260px', overflow: 'auto' } });
 
+  // Power off or restart the computer. Saves any unsaved vault first. done() runs once the bridge has accepted the request.
+  async function powerFlow(mode, done) {
+    const word = mode === 'poweroff' ? 'Power off' : 'Restart';
+    const dirty = K.vaults.filter(v => v.dirty);
+    if (dirty.length) {
+      const names = dirty.map(v => K.mount.label(v)).join(', ');
+      if (!(await K.ui.confirm('Unsaved changes in: ' + names + '.\n\nSave them now, then ' + word.toLowerCase() + '?', { title: word, ok: 'Save, then continue' }))) return;
+      for (const v of dirty) { try { await v.save(); } catch (e) { /* checked below */ } }
+      if (K.vaults.some(v => v.dirty)) return K.ui.toast('A vault is still unsaved. Not continuing.', 'bad');
+    } else if (!(await K.ui.confirm(word + ' this computer now?', { title: word, ok: word, danger: true }))) return;
+    const r = await call('power', { mode }, 10000);
+    if (!r.ok) return K.ui.toast(why(r), 'bad');
+    done();
+  }
+  // Taskbar power off: only offered when the bridge allows it.
+  function taskbarPowerOff() {
+    return powerFlow('poweroff', () => document.body.append(h('div', { role: 'status', style: { position: 'fixed', inset: 0, zIndex: 99999, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,.88)', color: '#fff', textAlign: 'center', padding: '24px', fontSize: '18px' } },
+      h('div', null, h('div', { style: { fontSize: '24px', marginBottom: '10px' } }, 'Powering off…'), 'It is safe to remove the USB stick when the screen goes blank and the power light is off.'))));
+  }
+
   function open() {
     const win = K.openWindow({ title: 'Host', icon: 'host', appId: 'host', w: 660, h: 620, minW: 440 });
     const root = h('div', { class: 'sys scroll' });
@@ -143,20 +163,8 @@
 
     // ---------------------------------------------------------------- power
     if (has('power')) {
-      const flow = async mode => {
-        const word = mode === 'poweroff' ? 'Power off' : 'Restart';
-        const dirty = K.vaults.filter(v => v.dirty);
-        if (dirty.length) {
-          const names = dirty.map(v => K.mount.label(v)).join(', ');
-          if (!(await K.ui.confirm('Unsaved changes in: ' + names + '.\n\nSave them now, then ' + word.toLowerCase() + '?', { title: word, ok: 'Save, then continue' }))) return;
-          for (const v of dirty) { try { await v.save(); } catch (e) { /* checked below */ } }
-          if (K.vaults.some(v => v.dirty)) return K.ui.toast('A vault is still unsaved. Not continuing.', 'bad');
-        } else if (!(await K.ui.confirm(word + ' this computer now?', { title: word, ok: word, danger: true }))) return;
-        const r = await call('power', { mode }, 10000);
-        if (!r.ok) return K.ui.toast(why(r), 'bad');
-        K.clear(root).append(h('div', { class: 'card' }, h('h4', null, mode === 'poweroff' ? 'Powering off…' : 'Restarting…'),
-          h('div', null, mode === 'poweroff' ? 'It is safe to remove the USB stick when the screen goes blank and the power light is off.' : 'The computer is restarting.')));
-      };
+      const flow = mode => powerFlow(mode, () => K.clear(root).append(h('div', { class: 'card' }, h('h4', null, mode === 'poweroff' ? 'Powering off…' : 'Restarting…'),
+        h('div', null, mode === 'poweroff' ? 'It is safe to remove the USB stick when the screen goes blank and the power light is off.' : 'The computer is restarting.'))));
       root.append(h('div', { class: 'card' }, h('h4', null, 'Power'),
         h('div', { class: 'mut', style: { fontSize: '12px', marginBottom: '8px' } }, 'Saves open vaults first, then unmounts the data partition cleanly. Holding the power button can leave it needing repair.'),
         h('div', { class: 'row', style: { gap: '8px' } },
@@ -172,6 +180,7 @@
     try { c = await get('capabilities'); } catch (e) { return; }
     if (!c || c.version !== 1 || !Array.isArray(c.actions)) return;
     caps = { version: 1, image: String(c.image || ''), actions: c.actions.filter(a => typeof a === 'string'), features: c.features && typeof c.features === 'object' ? c.features : {} };
+    K.host = { canPower: () => has('power'), powerOff: taskbarPowerOff };
     K.registerApp({ id: 'host', name: 'Host', icon: 'host', single: true, desc: 'This computer: network, power, diagnostics', open });
   });
 })();
