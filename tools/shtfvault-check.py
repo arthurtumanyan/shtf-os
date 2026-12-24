@@ -179,15 +179,15 @@ def main():
         g.decrypt(base64.b64decode(hdr['check']['iv']), base64.b64decode(hdr['check']['ct']), b'hdr')
     except Exception:
         sys.exit('Wrong passphrase.')
-    good, fails = [], []
+    good, fails, npar = [], [], 0
     for r in recs:
         seq, prev, ivm, mct, ivd, dct = split(r['bytes'])
         try:
             meta = json.loads(g.decrypt(ivm, mct, aad(seq, prev, 77)))
         except Exception:
             fails.append((seq, 'metadata does not authenticate')); continue
-        if ivd == PAR_IV:
-            continue                    # repair data: parity of the ciphertext before it, not encrypted
+        if meta.get('op') == 'del' and meta.get('name') == '.shtf-repair-data':
+            npar += 1; continue         # repair data (known by its authenticated metadata, not by ivD): parity, not encrypted
         try:
             body = g.decrypt(ivd, dct, aad(seq, prev, 68))
         except Exception:
@@ -195,7 +195,6 @@ def main():
         if meta.get('op') == 'put' and hashlib.sha256(body).hexdigest() != meta.get('sha'):
             fails.append((seq, 'data decrypts but its SHA-256 differs from the recorded one (%s)' % meta.get('name'))); continue
         good.append((r, meta, body))
-    npar = sum(1 for r in recs if split(r['bytes'])[4] == PAR_IV)
     print('Authentication: %d of %d records are intact%s.' % (len(good), len(recs) - npar, ' (not counting %d repair record%s)' % (npar, 's' if npar > 1 else '') if npar else ''))
     for s, why in fails: print('  record %d: %s' % (s, why))
     if not fails: print('  Every record decrypts and matches its recorded SHA-256.')

@@ -76,6 +76,18 @@ async def main():
         over = damage([(20 * S, (20 + g * m + 1) * S)])
         o = await pg.evaluate(OPEN, [base64.b64encode(over).decode(), PW])
         chk('too much damage: refused as before, and the message says why repair was impossible', 'err' in o and 'repair data cannot fix' in o['err'] and f'at most {m}' in o['err'], o)
+        # ---- the repair-record exemption is decided by authenticated metadata, never by the ivD bytes
+        sp = bytearray(plain)   # the records without their repair record
+        o = 12 + int.from_bytes(sp[8:12], 'big'); last = None
+        while o < len(sp): l = int.from_bytes(sp[o:o + 4], 'big'); last = o + 4; o += 4 + l
+        mlen = int.from_bytes(sp[last + 48:last + 52], 'big'); ivd = last + 52 + mlen
+        sp[ivd:ivd + 12] = b'SHTF-PARITY1'; sp[ivd + 20] ^= 0x5a
+        r = await pg.evaluate("""async ([b, pw]) => { const K = __K, w = K.vaultFlows.makeVault(); await w.load(K.unb64(b), 'iv.shtfvault', { kind: 'file' }); await w.unlock(pw); return await w.verify(); }""", [base64.b64encode(bytes(sp)).decode(), PW])
+        chk('Verify: a record whose ivD imitates the repair marker is still authenticated, and fails', not r['ok'] and any('authentication failed' in e for e in r['errors']), r)
+        # the tool reads the passphrase from the terminal; here getpass is replaced for the test run only
+        r2 = subprocess.run([sys.executable, '-c', 'import getpass, runpy, sys; pw = sys.argv[3]; getpass.getpass = lambda *a: pw; sys.argv = [sys.argv[1], sys.argv[2], "--pass"]; runpy.run_path(sys.argv[0], run_name="__main__")',
+                             TOOL, write(bytes(sp)), PW], capture_output=True, text=True); txt = r2.stdout + r2.stderr
+        chk('Python tool: the same record is reported, not skipped as repair data', 'does not authenticate' in txt, txt[-400:])
         # beyond repair, the recovered copy still works and does not list the repair data as a lost file
         r = await pg.evaluate("""async ([b, pw]) => { const K = __K, w = K.vaultFlows.makeVault(); let dmg = false;
           try { await w.load(K.unb64(b), 'x.shtfvault', { kind: 'file' }); } catch (e) { dmg = !!e.damaged; }
