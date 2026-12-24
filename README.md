@@ -35,6 +35,7 @@ Edit `config.json` for the module list and time sources (these also feed the CSP
     python3 test/t3_ui.py     # end-to-end UI incl. drag-drop, save/reopen
     python3 test/t4_tamper.py # modified bundles must refuse to boot
     python3 test/t24_radio.py # Messenger radio (simulated modems)
+    python3 test/t31_barometer.py # Weather barometer: sea-level reduction, 3-hour tendency, Zambretti outlook, log
     node test/modem/test_js.mjs && python3 test/modem/test_py.py   # modem protocol
 
 ## Vault format (SHTFVLT1)
@@ -134,7 +135,7 @@ or removal of the newest records.
 
 
 ## v0.5 additions
-- **Weather** app: Open-Meteo by default (free, no key). Search by city, airport code (IATA/ICAO, built-in table, works offline), lat,lon or Maidenhead locator; or use browser location or the Locator's latest position. Forecast and place-search hosts are settings but only hosts present in the signed Content-Security-Policy work; add more at build time with `--weather-host=HOST --geo-host=HOST`. Only coordinates rounded to about 1 km are sent, and only when you press Get weather.
+- **Weather** app: Open-Meteo by default (free, no key). Search by city, airport code (IATA/ICAO, built-in table, works offline), lat,lon or Maidenhead locator; or use browser location or the Locator's latest position. Forecast and place-search hosts are settings but only hosts present in the signed Content-Security-Policy work; add more at build time with `--weather-host=HOST --geo-host=HOST`. Only coordinates rounded to about 1 km are sent, and only when you press Get weather. Its Barometer section works with no internet: typed readings (hPa, mmHg or inHg, reduced to sea level from the altitude), the 3-hour tendency and a Zambretti outlook, logged to `Logs/pressure.csv`.
 - Credits and copyright in the boot screen, About (System app), signed manifest, page metadata and every source file.
 
 
