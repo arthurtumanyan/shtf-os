@@ -52,7 +52,8 @@ The taskbar runs along the bottom of the screen (see the picture in section 1).
 - **Launcher** (the grid button at the left of the taskbar, or **Ctrl/Cmd+K**): lists every app by category and the main actions. Type to filter. It also searches the file names in every open vault, and the text inside text files (done in memory only; nothing is stored). Locked vaults are listed as not searched. The pin button on an app row adds or removes it from the taskbar.
 - **Taskbar**: pinned apps first, then any other app while it is running. A dot shows apps that are running. Right-click an app to pin, unpin or move it, or drag a pinned app to a new place. **Reset dock to default** is in Quick settings. Default pins: Vault, Text, Tools, BASIC, Weather, Locator, Clock, Authenticator, System, Calendar.
 - **Vault chip** (right of the taskbar): shows the active vault and whether it is locked or unlocked. Its menu lists the open vaults and marks the **home** vault.
-- **Theme button** and **Quick settings** (sliders icon): theme, wallpaper, auto-lock time, and auto-save.
+- **Theme button** and **Quick settings** (sliders icon): theme, language, wallpaper, auto-lock time, and auto-save.
+- **Language** (Quick settings, under Appearance): English or Russian (Русский). The choice is kept with the desktop settings in the home vault, so the start and unlock screens stay in English until that vault is open. The shell changes at once; windows that are already open change when you open them again. A few status lines that apps update while they run stay in English.
 - **Clock** at the far right.
 
 Launcher actions: Create a new vault…, Open a vault file…, Save all unsaved vaults, Lock all vaults, Change vault passphrase / keys…, Create recovery key…, Sync time from network, Toggle dark / light theme, Restart (wipe memory).

@@ -23,6 +23,7 @@
   ],
   "modules": [
     "kernel",
+    "lang-ru",
     "recovery",
     "vault",
     "wallpaper",

@@ -13,6 +13,46 @@ const SHTF = (() => {
   // ---------- DOM helper ----------
   const SVGNS = 'http://www.w3.org/2000/svg';
   const PROPS = new Set(['value', 'checked', 'disabled', 'hidden', 'draggable', 'selected', 'readOnly', 'spellcheck', 'contentEditable']);
+  // ---------- interface language ----------
+  // Apps keep their texts in plain English. A language module (lang-*.js) adds [English, translation] pairs, and h() below
+  // swaps a text child, or a placeholder, title or aria-label, whose whole wording is in the active list. A pair with {} is a
+  // pattern for a text built from parts: each {} takes any value, given back in the same order; {#} takes only a number, which
+  // keeps a pattern that starts with a value ("{#} files") off texts of the user's own ("Old files"). Patterns are tried most
+  // specific first: longest fixed start, then most fixed text. English needs no list, so with English chosen nothing is looked
+  // up. Texts an app sets later through textContent are not swapped.
+  const LANGS = { en: { name: 'English', pairs: [] } };
+  let tr = null;   // { exact: Map, pats: [{ head, re, parts }] } for the active language, or null for English
+  const fill = (parts, vals) => parts.map((p, i) => i < vals.length ? p + vals[i] : p).join('');
+  const t = s => {
+    if (!tr || typeof s !== 'string' || !s) return s;
+    const x = tr.exact.get(s); if (x !== undefined) return x;
+    for (const p of tr.pats) { if (!s.startsWith(p.head)) continue; const m = p.re.exec(s); if (m) return fill(p.parts, m.slice(1)); }
+    return s;
+  };
+  K.t = t;
+  K.lang = {
+    current: 'en',
+    list: () => Object.keys(LANGS).map(id => ({ id, name: LANGS[id].name })),
+    has: id => Object.prototype.hasOwnProperty.call(LANGS, id),
+    add(id, name, pairs) { LANGS[id] = { name, pairs }; if (K.lang.current === id) K.lang.set(id); },
+    set(id) {
+      if (!K.lang.has(id)) id = 'en';
+      K.lang.current = id; tr = null;
+      if (id !== 'en') {
+        const exact = new Map(), pats = [], esc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        for (const [en, to] of LANGS[id].pairs) {
+          if (!/\{#?\}/.test(en)) { exact.set(en, to); continue; }
+          const bits = en.split(/(\{#?\})/), fixed = bits.filter((b, i) => i % 2 === 0);
+          const re = bits.map((b, i) => i % 2 === 0 ? esc(b) : b === '{#}' ? '([-+\u2212]?\\d[\\d.,]*)' : '([\\s\\S]+?)').join('');
+          pats.push({ head: fixed[0], len: fixed.join('').length, re: new RegExp('^' + re + '$'), parts: to.split(/\{#?\}/) });
+        }
+        pats.sort((a, b) => b.head.length - a.head.length || b.len - a.len);
+        tr = { exact, pats };
+      }
+      K.emit('lang', id);
+    },
+  };
+  const TR_ATTR = new Set(['placeholder', 'title', 'aria-label']);
   const h = (tag, a, ...kids) => {
     const svg = tag.startsWith('svg:');
     const e = svg ? document.createElementNS(SVGNS, tag.slice(4)) : document.createElement(tag);
@@ -23,12 +63,12 @@ const SHTF = (() => {
       else if (k === 'class') e.setAttribute('class', v);
       else if (k === 'style' && typeof v === 'object') Object.assign(e.style, v);
       else if (!svg && PROPS.has(k)) e[k] = v;
-      else e.setAttribute(k, v === true ? '' : v);
+      else e.setAttribute(k, v === true ? '' : TR_ATTR.has(k) ? t(v) : v);
     }
     const add = c => {
       if (c == null || c === false) return;
       if (Array.isArray(c)) c.forEach(add);
-      else e.append(c.nodeType ? c : document.createTextNode(String(c)));
+      else e.append(c.nodeType ? c : document.createTextNode(t(String(c))));
     };
     kids.forEach(add);
     return e;
@@ -178,8 +218,8 @@ const SHTF = (() => {
     const el = h('div', { class: 'win', style: { left: x + 'px', top: y + 'px', width: w + 'px', height: hh + 'px' } }, bar, body, rz);
     const win = {
       id, el, body, appId: o.appId, title: o.title || '', dirty: false, minimized: false, maximized: false, cleanups: [], beforeClose: null, onArgs: null,
-      setTitle(t) { win.title = t; titleEl.textContent = (win.dirty ? '• ' : '') + t; K.emit('wins'); },
-      setDirty(d) { win.dirty = !!d; titleEl.textContent = (win.dirty ? '• ' : '') + win.title; K.emit('wins'); },
+      setTitle(s) { win.title = s; titleEl.textContent = (win.dirty ? '• ' : '') + t(s); K.emit('wins'); },
+      setDirty(d) { win.dirty = !!d; titleEl.textContent = (win.dirty ? '• ' : '') + t(win.title); K.emit('wins'); },
       cleanup(f) { win.cleanups.push(f); },
       focus() { if (win.minimized) win.restore(); el.style.zIndex = ++zTop; K.windows.forEach(v => v.el.classList.toggle('focus', v === win)); K.emit('wins'); },
       minimize() { win.minimized = true; el.classList.add('min'); el.classList.remove('focus'); K.emit('wins'); },
